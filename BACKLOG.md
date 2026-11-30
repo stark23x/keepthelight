@@ -6,7 +6,15 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-Nothing at the moment.
+- **"Same tracks" only for the same show** (requested 30 November 2026). The queue's **Same tracks for others** button
+  (`queueCopyTracks` → `copyTracks(id, false)`) offers a file's track choices and names to every waiting file whose
+  tracks match. For an episode, it should go only to the other waiting episodes of the same show, as the offer after
+  an Edit already does (`queueSeriesTracks` → `copyTracks(id, true)`, by `seriesKey`, the same key TMDB matches are
+  remembered by).
+  - Episode of a show Keep the Light can tell: the button reads **Same tracks for this show** and changes only that
+    show's waiting episodes (with tracks that match, as now).
+  - A film, or a file whose show cannot be told: **Same tracks for others**, the whole queue, as now.
+  - Open question for the owner: keep a way to give an episode's tracks to the whole queue as well?
 
 ## Ideas raised, not yet requested
 
