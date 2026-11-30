@@ -11,10 +11,11 @@ next build". Shipped features move to "Done" with their version number. Nothing 
   tracks match. For an episode, it should go only to the other waiting episodes of the same show, as the offer after
   an Edit already does (`queueSeriesTracks` → `copyTracks(id, true)`, by `seriesKey`, the same key TMDB matches are
   remembered by).
-  - Episode of a show Keep the Light can tell: the button reads **Same tracks for this show** and changes only that
-    show's waiting episodes (with tracks that match, as now).
+  - Owner's choice (30 November 2026): both options for an episode. Episode of a show Keep the Light can tell: two
+    buttons, **Same tracks for this show** (only that show's waiting episodes) and **Same tracks for all** (the whole
+    queue, as the button does now). Both still change only files whose tracks match.
   - A film, or a file whose show cannot be told: **Same tracks for others**, the whole queue, as now.
-  - Open question for the owner: keep a way to give an episode's tracks to the whole queue as well?
+  - The message afterwards names the show when it was show-only ("3 episodes of Hell's Paradise now use…").
 
 ## Ideas raised, not yet requested
 
