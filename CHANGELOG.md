@@ -18,6 +18,17 @@ The version lives in one place, the `VERSION` file. To release:
 3. Run `go generate` (stamps the version into the exe's file properties).
 4. Run `build.cmd`.
 
+## 1.48.0 - 2026-12-06
+
+- **Sound sync is checked.** Every new file is checked that each sound track starts at the same moment, against the
+  picture, as in the original; a move of more than about one frame is a warning naming the track ("sound track 2
+  starts 250 ms later"). An added compatible track is also compared with the track it was made from, by its sound
+  waves at three points in the film. This runs with the other quick checks, on this PC before any copy back. It cannot
+  tell whether the original itself was out of sync.
+- **Same tracks for this show.** On a queued episode, **Same tracks for this show** gives its track choices and names
+  only to the other waiting episodes of the same show; **Same tracks for all** still gives them to every waiting file.
+  Films keep the one **Same tracks for others** button.
+
 ## 1.47.1 - 2026-11-28
 
 - **Browse can no longer crash Keep the Light.** Windows loads File Explorer's add-ons into any program that opens an

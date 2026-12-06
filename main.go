@@ -842,6 +842,7 @@ func transcode(ctx context.Context, cfg *Config) (retErr error) {
 	}
 	fixInterleaveNew(ctx, cfg.Ffmpeg, cfg.Ffprobe, cfg.Output, work)
 	verify(ctx, cfg, plan)
+	checkSync(ctx, cfg, plan) // the sound still lines up with the picture (avsync.go)
 	reportTarget(cfg)
 	// The thorough check and the Plex check read the new file through. Working
 	// locally, they read the file here, before it is copied back (the copy is

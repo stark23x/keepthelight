@@ -3832,7 +3832,8 @@ function renderQueue(q) {
     const ownTracks = !!(it.settings && (it.settings.audioTracks || it.settings.subTracks || (it.settings.meta && it.settings.meta.tracks && it.settings.meta.tracks.length)));
     const tmdbAsk = /^TMDB: (needs a match|nothing found)/.test((it.settings || {}).tmdbNote || '') && !(it.settings.meta && it.settings.meta.tags && it.settings.meta.tags.title);
     const others = q.items.filter(x => x.id !== it.id && ['waiting', 'checking', 'problem'].includes(x.status) && !x.editing).length;
-    const key = it.status + (q.running ? 'r' : '') + (it.editing ? 'e' : '') + (ownTracks && others ? 'o' : '') + (tmdbAsk ? 't' : '');
+    const showOthers = it.showKey ? q.items.filter(x => x.id !== it.id && x.showKey === it.showKey && ['waiting', 'checking', 'problem'].includes(x.status) && !x.editing).length : 0;
+    const key = it.status + (q.running ? 'r' : '') + (it.editing ? 'e' : '') + (ownTracks && others ? 'o' + (showOthers ? 's' : '') + (others > showOthers ? 'a' : '') : '') + (tmdbAsk ? 't' : '');
     const btns = row.querySelector('.qbtns');
     if (btns.dataset.key !== key) { // rebuild the buttons only when they change
       btns.dataset.key = key; btns.innerHTML = '';
@@ -3840,19 +3841,28 @@ function renderQueue(q) {
         btns.append(rowButton('Edit', 'Change the settings, tracks and metadata of this file only', () => startEdit(it)));
       if (tmdbAsk && (it.status === 'waiting' || it.status === 'checking' || it.status === 'problem') && !it.editing)
         btns.append(rowButton('Choose…', 'Choose the right show or film on TMDB; every waiting file with this title follows', () => openWhichOne(it.id)));
-      if (ownTracks && others && (it.status === 'waiting' || it.status === 'checking' || it.status === 'problem') && !it.editing)
-        btns.append(rowButton('Same tracks for others', "Give the waiting files this file's audio and subtitle choices and track names (by track position). " +
-          'Only files whose tracks match this one (same number, languages and formats) are changed.', async b => {
+      if (ownTracks && others && (it.status === 'waiting' || it.status === 'checking' || it.status === 'problem') && !it.editing) {
+        // An episode: its show's other episodes only, or every file (both offered); otherwise every file.
+        const sameTracks = (label, call, tip, show) => rowButton(label, tip + ' Only files whose tracks match this one (same number, languages and formats) are changed.', async b => {
           b.disabled = true; b.textContent = 'Checking tracks…';
-          const r = await api('queueCopyTracks', { id: it.id });
-          b.disabled = false; b.textContent = 'Same tracks for others';
+          const r = await api(call, { id: it.id });
+          b.disabled = false; b.textContent = label;
           if (!r.ok) { showError(r.error); return; }
-          let msg = r.applied ? r.applied + (r.applied === 1 ? ' file now uses' : ' files now use') + ' the track choices and names of ' + it.name + '.'
-            : 'No other file has the same tracks as ' + it.name + ', so nothing was changed.';
+          const what = show ? (r.applied === 1 ? ' episode of ' : ' episodes of ') + show + (r.applied === 1 ? ' now uses' : ' now use')
+            : (r.applied === 1 ? ' file now uses' : ' files now use');
+          let msg = r.applied ? r.applied + what + ' the track choices and names of ' + it.name + '.'
+            : 'No other ' + (show ? 'episode of ' + show : 'file') + ' has the same tracks as ' + it.name + ', so nothing was changed.';
           if (r.different && r.different.length) msg += '\n\nLeft as they were (their tracks are different):\n' + r.different.slice(0, 15).join('\n') +
             (r.different.length > 15 ? '\n… and ' + (r.different.length - 15) + ' more' : '');
           notify(msg); poll();
-        }));
+        });
+        if (it.showKey && showOthers) {
+          btns.append(sameTracks('Same tracks for this show', 'queueSeriesTracks', "Give the other waiting episodes of " + it.show + " this file's audio and subtitle choices and track names (by track position).", it.show));
+          if (others > showOthers) btns.append(sameTracks('Same tracks for all', 'queueCopyTracks', "Give every waiting file, from any show or film, this file's audio and subtitle choices and track names (by track position).", ''));
+        } else {
+          btns.append(sameTracks('Same tracks for others', 'queueCopyTracks', "Give the waiting files this file's audio and subtitle choices and track names (by track position).", ''));
+        }
+      }
       if (it.status === 'waiting' || it.status === 'checking' || it.status === 'problem') {
         btns.append(rowButton('⤒', 'Move to the top: the next file to start', () => api('queueMove', { id: it.id, dir: -2 }).then(poll)),
           rowButton('↑', 'Move up', () => api('queueMove', { id: it.id, dir: -1 }).then(poll)),

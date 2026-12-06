@@ -52,6 +52,9 @@ type queueItem struct {
 	PlexAfter []string        `json:"plexAfter,omitempty"` // the Plex check of the finished file
 	Advice    json.RawMessage `json:"advice,omitempty"`    // "Find the right setting": the table for the window
 	Check     string          `json:"check,omitempty"`     // the thorough check's result, when it is on
+	ShowKey   string          `json:"showKey,omitempty"`   // an episode: the show it belongs to (seriesKey), for "Same tracks for this show"
+	Show      string          `json:"show,omitempty"`      // ... and the show's name
+	showDone  bool            // ShowKey / Show worked out
 
 	s           settings
 	cfg         *Config
@@ -1270,6 +1273,12 @@ func (g *guiServer) queueStatusLocked() map[string]any {
 			it.Percent = it.job.prog.percent()
 		}
 		counts[it.Status]++
+		if !it.showDone { // once per file: which show it is an episode of
+			it.showDone = true
+			if it.ShowKey = seriesKey(it.Input); it.ShowKey != "" {
+				it.Show = g.seriesTitle(it.Input)
+			}
+		}
 		items = append(items, *it)
 	}
 	g.fillTimesLocked(items)

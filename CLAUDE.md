@@ -80,7 +80,8 @@ which is not in the repository.
   - `quality.go` – the quality guide and the test's score.
   - `qualityaim.go` – "Aim for quality" and "Find the right setting": the search for the setting that reaches a VMAF
     score (short stretches, shared tries, the knee when a film's score tops out).
-  - `deepcheck.go` – the optional thorough check of a finished file.
+  - `deepcheck.go` – the optional thorough check of a finished file; `avsync.go` – the sound-sync check (start times
+    against the original; an added compatible track against its source by cross-correlation).
   - `report.go` – the page written after each queue run; `tidy.go` – tidying up originals (Library scan tab).
   - `gpupath.go` – the full-GPU path and the encoder check.
   - `nfo.go` – the NFO file for Plex beside a new file (from the TMDB / TVmaze lookup; written by the window after the

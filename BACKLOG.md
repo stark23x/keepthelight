@@ -6,25 +6,7 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-- **"Same tracks" only for the same show** (requested 30 November 2026). The queue's **Same tracks for others** button
-  (`queueCopyTracks` → `copyTracks(id, false)`) offers a file's track choices and names to every waiting file whose
-  tracks match. For an episode, it should go only to the other waiting episodes of the same show, as the offer after
-  an Edit already does (`queueSeriesTracks` → `copyTracks(id, true)`, by `seriesKey`, the same key TMDB matches are
-  remembered by).
-  - Owner's choice (30 November 2026): both options for an episode. Episode of a show Keep the Light can tell: two
-    buttons, **Same tracks for this show** (only that show's waiting episodes) and **Same tracks for all** (the whole
-    queue, as the button does now). Both still change only files whose tracks match.
-  - A film, or a file whose show cannot be told: **Same tracks for others**, the whole queue, as now.
-  - The message afterwards names the show when it was show-only ("3 episodes of Hell's Paradise now use…").
-- **Check the sound still lines up with the picture** (requested 6 December 2026). Today's checks (quick ones,
-  `deepCheck`) compare lengths and track ends, not where each track starts.
-  - With the quick checks, on every new file: compare each kept sound track's start relative to the picture in the
-    original and in the new file (first packet times, `ffprobe`). Moved by more than about one frame (40 ms): a
-    warning naming the track and how far ("Sound track 2 starts 250 ms later than in the original"). Tracks that were
-    re-timed on purpose (a timing offset set for them) are judged against that offset.
-  - The added compatible stereo track (made from the main one): cross-correlate a few short stretches of it with its
-    source track and warn if they are more than a few milliseconds apart.
-  - Not attempted: telling whether the original itself is out of sync (lip movement against speech).
+Nothing at the moment.
 
 ## Ideas raised, not yet requested
 
@@ -32,6 +14,7 @@ None at the moment.
 
 ## Done
 
+- 1.48.0: sound sync check (`avsync.go`: each kept track's start against the picture compared with the original, more than 45 ms reported; an added compatible track cross-correlated with its kept source at three points, more than 10 ms reported); "Same tracks for this show" / "Same tracks for all" on queued episodes (items carry `showKey` / `show`).
 - 1.47.1: Browse windows in a helper process (`-dialog-helper`), so a crashing File Explorer add-on (ExplorerPatcher) only closes the Browse window, with a message; the owner window is re-enabled; one at a time; in-process fallback on one dedicated STA thread, and a failed COM set-up is no longer ignored.
 - 1.47.0: Start menu shortcut made by Keep the Light (first start; ⚙ Settings Add/Remove; follows the copy last opened; removal remembered); working locally, the thorough and Plex checks read the local file before the copy back, and the copy back is proved by SHA-256 (once more if it differs, then the local file is kept).
 - 1.46.0: NFO file for Plex beside each new file with a TMDB / TVmaze match (films and episodes, doubles one block each; no cast, no tvshow.nfo; never overwrites; setting `nfoFiles`); QuickSync widths a multiple of 16 (`alignForQSV`); a plain message when a hardware encode crashes; a × on every pop-up notice.

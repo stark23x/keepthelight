@@ -518,3 +518,27 @@ func TestQueuePausesWhenGPUStuck(t *testing.T) {
 		t.Errorf("notice: %q", notice)
 	}
 }
+
+// The queue tells each file's show, for "Same tracks for this show".
+func TestQueueShowKey(t *testing.T) {
+	fakeTools(t)
+	dir := t.TempDir()
+	var raws []json.RawMessage
+	for _, n := range []string{"Hells Paradise.S02E01.1080p.mkv", "Hells Paradise.S02E02.1080p.mkv", "Heat (1995).mkv"} {
+		p := filepath.Join(dir, n)
+		_ = os.WriteFile(p, []byte("video"), 0o644)
+		raws = append(raws, itemSettings(p, strings.TrimSuffix(p, ".mkv")+"_KTL.mkv"))
+	}
+	g := newGUIServer()
+	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	if ids, errs := g.queueAdd(raws); len(ids) != 3 || len(errs) != 0 {
+		t.Fatalf("add: %v %v", ids, errs)
+	}
+	g.mu.Lock()
+	st := g.queueStatusLocked()
+	g.mu.Unlock()
+	items := st["items"].([]queueItem)
+	if items[0].ShowKey == "" || items[0].ShowKey != items[1].ShowKey || items[2].ShowKey != "" || !strings.Contains(strings.ToLower(items[0].Show), "hells paradise") {
+		t.Errorf("show keys: %q %q %q (show %q)", items[0].ShowKey, items[1].ShowKey, items[2].ShowKey, items[0].Show)
+	}
+}

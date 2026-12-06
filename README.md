@@ -65,7 +65,10 @@ quality.
   a Dolby Vision player. The new file is ordinary HDR10 that plays everywhere, with Dolby Vision 8.1 on top for Dolby
   Vision players. Needs the "full" FFmpeg build.
 - **Checks its own work.** After converting, it looks at the new file to make sure the HDR information made it
-  through.
+  through, and that the sound still lines up with the picture: each sound track must start at the same moment, against
+  the picture, as in the original (a move of more than about one frame is reported, e.g. "sound track 2 starts 250 ms
+  later"), and an added compatible track is compared with the track it was made from, by its sound waves at a few
+  points in the film. It cannot tell whether the original itself was out of sync; that is kept exactly as it was.
 
 ### Choose the quality and size
 - **Four ways to choose quality:**
@@ -451,7 +454,9 @@ Closing the window while a transcode runs asks first; stopping deletes the unfin
   queue goes on with the other files. **Apply a profile to waiting files** (Queue) and **Use current settings for
   waiting files** ask whether files with their own changes keep them.
 - **Same tracks for others** (on a queued file with its own track choices or track names): gives the other waiting
-  files the same audio and subtitle choices and track names, by track position (which tracks are kept, converted or
+  files the same audio and subtitle choices and track names. On an episode, two buttons: **Same tracks for this show**
+  (only that show's other waiting episodes, handy when the queue holds several shows) and **Same tracks for all**
+  (every waiting file). Either way the tracks go by track position (which tracks are kept, converted or
   dropped, the default and forced flags, SRT conversion, and each track's name, language and commentary / SDH mark).
   Only files whose tracks match (same number of tracks, languages and formats) are changed; the others are listed
   and left as they were. Each file keeps its own title, description and cover.
