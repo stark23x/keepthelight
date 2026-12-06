@@ -16,6 +16,15 @@ next build". Shipped features move to "Done" with their version number. Nothing 
     queue, as the button does now). Both still change only files whose tracks match.
   - A film, or a file whose show cannot be told: **Same tracks for others**, the whole queue, as now.
   - The message afterwards names the show when it was show-only ("3 episodes of Hell's Paradise now use…").
+- **Check the sound still lines up with the picture** (requested 6 December 2026). Today's checks (quick ones,
+  `deepCheck`) compare lengths and track ends, not where each track starts.
+  - With the quick checks, on every new file: compare each kept sound track's start relative to the picture in the
+    original and in the new file (first packet times, `ffprobe`). Moved by more than about one frame (40 ms): a
+    warning naming the track and how far ("Sound track 2 starts 250 ms later than in the original"). Tracks that were
+    re-timed on purpose (a timing offset set for them) are judged against that offset.
+  - The added compatible stereo track (made from the main one): cross-correlate a few short stretches of it with its
+    source track and warn if they are more than a few milliseconds apart.
+  - Not attempted: telling whether the original itself is out of sync (lip movement against speech).
 
 ## Ideas raised, not yet requested
 
