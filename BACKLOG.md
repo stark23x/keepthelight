@@ -6,7 +6,10 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-Nothing at the moment.
+- **TVDB support with the owner's own key** (requested 9 December 2026; replaces the earlier "TVDB is not used"
+  decision in `CLAUDE.md`). A TVDB key box in ⚙ Settings like the TMDB one, kept in Windows Credential Manager, with
+  an optional subscriber PIN box and a "Test" button. TVDB credited in About as its licence asks. Still to settle
+  with the owner: what TVDB is used for (episode numbering alongside TMDB and TVmaze, or the main source for TV).
 
 ## Ideas raised, not yet requested
 
