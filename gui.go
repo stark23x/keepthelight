@@ -1137,6 +1137,8 @@ func (g *guiServer) call(ctx context.Context, name string, q url.Values, body []
 		return okResult()
 	case "tmdbGuess", "tmdbSearch", "tmdbDetails", "tmdbTestKey", "tmdbKeySet", "tmdbLang", "tmdbRemember", "tmdbForget":
 		return g.tmdbCall(ctx, name, body)
+	case "tvdbKeySet", "tvdbTestKey":
+		return g.tvdbCall(ctx, name, body)
 	case "scanStart":
 		var b struct {
 			Dir, Tag   string
@@ -1234,7 +1236,7 @@ func (g *guiServer) call(ctx context.Context, name string, q url.Values, body []
 		}
 		return okResult()
 	case "prefs":
-		res := map[string]any{"ok": true, "prefs": g.loadPrefs(), "tmdbKey": g.tmdbKey(), "tmdbLang": tmdbLanguage(), "tmdbPicks": len(g.tmdbPicks())}
+		res := map[string]any{"ok": true, "prefs": g.loadPrefs(), "tmdbKey": g.tmdbKey(), "tvdbKey": g.tvdbAuth().Key, "tvdbPin": g.tvdbAuth().PIN, "tmdbLang": tmdbLanguage(), "tmdbPicks": len(g.tmdbPicks())}
 		g.mu.Lock()
 		res["keepAwake"], res["keepScreen"], res["modernStandby"] = g.keepAwake, g.keepScreen, g.modernStandby
 		g.mu.Unlock()

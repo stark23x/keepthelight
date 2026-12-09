@@ -843,7 +843,7 @@ func (g *guiServer) queueTMDBAgain(ids []int, again bool) map[string]any {
 		}
 		g.oneOff = nil
 		g.mu.Unlock()
-		lk := &tmdbLookup{key: key, coverDir: dir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(), tvmaze: g.tvmazeOn()}
+		lk := &tmdbLookup{key: key, coverDir: dir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(), tvmaze: g.tvmazeOn(), tvdb: g.tvdbAuth()}
 		for _, id := range todo {
 			g.mu.Lock()
 			it := g.findItemLocked(id)
@@ -904,8 +904,9 @@ type tmdbLookup struct {
 	picks         map[string]tmdbPick
 	found         map[string]*tmdbFound
 	shifts        map[string][]epShift // double / split episodes marked on the Plex names tab (episodes.go)
-	numbering     map[string]string    // seasons (shiftKey) numbered TVmaze's way: "tvmaze" (tvmaze.go)
+	numbering     map[string]string    // seasons (shiftKey) numbered another source's way: "tvmaze" or "tvdb" (tvmaze.go)
 	tvmaze        bool                 // TVmaze may be asked when TMDB has nothing (the setting)
+	tvdb          tvdbAuth             // the TVDB key and PIN ("": TVDB is not asked; tvdb.go)
 }
 
 type tmdbFound struct {
@@ -993,15 +994,16 @@ func (lk *tmdbLookup) file(input string) (string, *MetaEdit) {
 	var err error
 	ep := tmdbEp{First: gs.Episode, Last: gs.Episode2}
 	byTVmaze, tvmNote := false, ""
+	altSrc := "" // the other source the episode came from ("tvmaze" or "tvdb")
 	if _, renumbered := lk.shifts["fixed|"+strings.ToLower(input)]; gs.Kind == "tv" && !renumbered {
-		if lk.numbering[shiftKey(pk, gs.Season)] == "tvmaze" && hit.Kind == "tv" {
-			byTVmaze = true // the file's own numbers, as TVmaze has them
+		if src := lk.numbering[shiftKey(pk, gs.Season)]; (src == "tvmaze" || src == "tvdb") && hit.Kind == "tv" {
+			byTVmaze, altSrc = true, src // the file's own numbers, as TVmaze or TVDB has them
 		} else {
 			ep = mapEpisode(gs.Episode, gs.Episode2, lk.shifts[shiftKey(pk, gs.Season)])
 		}
 	}
 	if byTVmaze {
-		if f, tvmNote = tvmazeFill(ctx, key, hit, gs.Season, ep, coverDir); f == nil {
+		if f, tvmNote = altFill(ctx, altSrc, key, lk.tvdb, hit, gs.Season, ep, coverDir); f == nil {
 			byTVmaze = false
 		}
 	}
@@ -1017,11 +1019,17 @@ func (lk *tmdbLookup) file(input string) (string, *MetaEdit) {
 	default:
 		f, err = tmdbDetails(ctx, key, hit.Kind, hit.ID, gs.Season, ep.First, coverDir)
 	}
-	if err != nil && !fromTVmaze && hit.Kind == "tv" && gs.Kind == "tv" && lk.tvmaze && gs.Season > 0 {
-		// TMDB has the show but not this season or episode: TVmaze may, by the file's own numbers
-		if f2, _ := tvmazeFill(ctx, key, hit, gs.Season, tmdbEp{First: gs.Episode, Last: gs.Episode2}, coverDir); f2 != nil {
-			f, err, ep, byTVmaze = f2, nil, tmdbEp{First: gs.Episode, Last: gs.Episode2}, true
-			tvmNote = "TMDB does not have this episode"
+	if err != nil && !fromTVmaze && hit.Kind == "tv" && gs.Kind == "tv" && gs.Season > 0 {
+		// TMDB has the show but not this season or episode: TVDB or TVmaze may, by the file's own numbers
+		for _, src := range numberingSources {
+			if (src == "tvdb" && !lk.tvdb.on()) || (src == "tvmaze" && !lk.tvmaze) {
+				continue
+			}
+			if f2, _ := altFill(ctx, src, key, lk.tvdb, hit, gs.Season, tmdbEp{First: gs.Episode, Last: gs.Episode2}, coverDir); f2 != nil {
+				f, err, ep, byTVmaze, altSrc = f2, nil, tmdbEp{First: gs.Episode, Last: gs.Episode2}, true, src
+				tvmNote = "TMDB does not have this episode"
+				break
+			}
 		}
 	}
 	if err != nil {
@@ -1053,9 +1061,9 @@ func (lk *tmdbLookup) file(input string) (string, *MetaEdit) {
 	case fromTVmaze:
 		what += " (from TVmaze: TMDB does not have this show)"
 	case byTVmaze && tvmNote != "":
-		what += " (episode from TVmaze: " + tvmNote + ")"
+		what += " (episode from " + sourceName(altSrc) + ": " + tvmNote + ")"
 	case byTVmaze:
-		what += " (episode title from TVmaze: this season uses TVmaze's numbering)"
+		what += " (episode title from " + sourceName(altSrc) + ": this season uses " + sourceName(altSrc) + "'s numbering)"
 	case tvmNote != "":
 		what += " (" + tvmNote + ")"
 	}

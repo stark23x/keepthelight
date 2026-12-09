@@ -67,9 +67,9 @@ type renState struct {
 	dismissed map[string]bool       // suggestions answered "No"
 	spotted   map[string]bool       // seasons already checked (key + their files' numbers)
 	fixed     map[string]bool       // files renamed to TMDB's numbers here (the marks no longer apply to them)
-	numSug    []numberingSuggestion // seasons TMDB and TVmaze number differently (tvmaze.go)
-	tvmEps    map[string][]tvmazeEp // TVmaze's episodes of the seasons checked, by shift key
-	tvmStatus map[string]tvmStatus  // what TVmaze said about each season, by shift key
+	numSug    []numberingSuggestion // seasons TMDB and TVmaze or TVDB number differently (tvmaze.go)
+	tvmEps    map[string][]tvmazeEp // TVmaze's and TVDB's episodes of the seasons checked, by shift key + "|tvmaze" / "|tvdb"
+	tvmStatus map[string]tvmStatus  // what TVmaze and TVDB said about each season, by shift key + "|tvmaze" / "|tvdb"
 }
 
 // renShifts is a copy of the marked double / split episodes, for a lookup.
@@ -382,9 +382,11 @@ func (g *guiServer) renList() map[string]any {
 		Key    string `json:"key"`
 		Season int    `json:"season"`
 		Show   string `json:"show"`
+		Source string `json:"source"` // "tvmaze" or "tvdb"
 	}
-	var byTVmaze []tvmSeason // seasons on the list that use TVmaze's numbering (so it can be undone)
-	var statuses []tvmStatus // what TVmaze said about each season on the list
+	var byTVmaze []tvmSeason // seasons on the list that use TVmaze's or TVDB's numbering (so it can be undone)
+	var statuses []tvmStatus // what TVmaze and TVDB said about each season on the list
+	tvmOn, tvdbOn := g.tvmazeOn(), g.tvdbAuth().on()
 	seen := map[string]bool{}
 	for _, r := range g.ren.rows {
 		k := r.shiftKey()
@@ -392,14 +394,20 @@ func (g *guiServer) renList() map[string]any {
 			continue
 		}
 		seen[k] = true
-		if numbering[k] == "tvmaze" {
-			byTVmaze = append(byTVmaze, tvmSeason{k, r.Season, guessSearch(r.Path, "").Query})
+		if src := numbering[k]; src == "tvmaze" || src == "tvdb" {
+			byTVmaze = append(byTVmaze, tvmSeason{k, r.Season, guessSearch(r.Path, "").Query, src})
 		}
-		if st, ok := g.ren.tvmStatus[k]; ok {
-			statuses = append(statuses, st)
+		for _, src := range numberingSources {
+			st, ok := g.ren.tvmStatus[k+"|"+src]
+			if ok && (numbering[k] == src || (src == "tvmaze" && tvmOn) || (src == "tvdb" && tvdbOn)) {
+				statuses = append(statuses, st)
+			}
 		}
 	}
-	sort.Slice(statuses, func(a, b int) bool {
+	sort.SliceStable(statuses, func(a, b int) bool {
+		if statuses[a].Source != statuses[b].Source {
+			return statuses[a].Source < statuses[b].Source // TVDB's line first, then TVmaze's
+		}
 		if statuses[a].Show != statuses[b].Show {
 			return statuses[a].Show < statuses[b].Show
 		}
@@ -415,7 +423,7 @@ func (g *guiServer) renList() map[string]any {
 	}
 	undo := g.renUndoList()
 	return map[string]any{"ok": true, "rows": rows, "undo": len(undo), "hasKey": g.tmdbKey() != "", "doubles": sug,
-		"numbering": nsug, "byTVmaze": byTVmaze, "tvmazeOn": g.tvmazeOn(), "tvmaze": statuses}
+		"numbering": nsug, "byTVmaze": byTVmaze, "tvmazeOn": tvmOn, "tvdbOn": tvdbOn, "tvmaze": statuses}
 }
 
 // ---------- double episodes on the tab (episodes.go) ----------
@@ -486,85 +494,125 @@ func (g *guiServer) renSeasonRowsLocked(k string) []int {
 	return ids
 }
 
-// renCompareTVmaze asks TVmaze about one season and, when its numbering and
-// TMDB's disagree (and no choice was made for that season yet), suggests it.
-func (g *guiServer) renCompareTVmaze(ctx context.Context, key string, tmdbID int, show, k string, season int, eps []tmdbEpisode, files map[int]float64, chosen string) {
-	tid, err := tvmazeShow(ctx, key, tmdbID, show)
-	switch {
-	case err != nil:
-		g.renTVmStatus(k, season, show, "offline", "TVmaze could not be reached; TMDB alone is used")
-		return
-	case tid == 0:
-		g.renTVmStatus(k, season, show, "notfound", "TVmaze does not have this show; TMDB alone is used")
-		return
-	}
-	tvm, err := tvmazeSeason(ctx, tid, season)
-	switch {
-	case err != nil:
-		g.renTVmStatus(k, season, show, "offline", "TVmaze could not be reached; TMDB alone is used")
-		return
-	case len(tvm) == 0:
-		g.renTVmStatus(k, season, show, "notfound", fmt.Sprintf("TVmaze has the show but no season %d; TMDB alone is used", season))
-		return
-	}
+// renCompareSeason asks TVmaze and TVDB (each when it is on, or chosen for the
+// season) how they number one season and, when one of them disagrees with
+// TMDB (and no choice was made for that season yet), suggests choosing.
+func (g *guiServer) renCompareSeason(ctx context.Context, key string, a tvdbAuth, tvmOn bool, tmdbID int, show, k string, season int, eps []tmdbEpisode, files map[int]float64, chosen string) {
 	have := map[int]bool{}
 	for n := range files {
 		have[n] = true
 	}
-	differ, rows := compareNumbering(eps, tvm, have)
-	switch {
-	case chosen == "tvmaze":
-		g.renTVmStatus(k, season, show, "chosen", "TVmaze's numbering is used for this season")
-	case !differ:
-		g.renTVmStatus(k, season, show, "agree", fmt.Sprintf("agrees with TMDB (%d episodes)", len(eps)))
-	case chosen == "tmdb":
-		g.renTVmStatus(k, season, show, "chosen", "numbers it differently; TMDB's numbering is kept, as you chose")
-	default:
-		g.renTVmStatus(k, season, show, "differ", "numbers it differently (see below)")
+	others := map[string][]tvmazeEp{}
+	for _, src := range numberingSources {
+		if !(chosen == src || (src == "tvmaze" && tvmOn) || (src == "tvdb" && a.on())) {
+			continue
+		}
+		name := sourceName(src)
+		alt, why := altSeason(ctx, src, key, a, tmdbID, show, season)
+		switch why {
+		case "nokey":
+			g.renTVmStatus(k, src, season, show, "offline", "no TVDB key in Settings (⚙); TMDB's numbering is used")
+		case "login":
+			g.renTVmStatus(k, src, season, show, "offline", "TVDB did not accept the key or PIN (Settings, ⚙); TMDB's numbering is used")
+		case "offline":
+			g.renTVmStatus(k, src, season, show, "offline", name+" could not be reached; TMDB's numbering is used")
+		case "notfound":
+			g.renTVmStatus(k, src, season, show, "notfound", name+" does not have this show")
+		case "noseason":
+			g.renTVmStatus(k, src, season, show, "notfound", fmt.Sprintf("%s has the show but no season %d", name, season))
+		}
+		if why != "" {
+			continue
+		}
+		others[src] = alt
+		g.ren.mu.Lock()
+		if g.ren.tvmEps == nil {
+			g.ren.tvmEps = map[string][]tvmazeEp{}
+		}
+		g.ren.tvmEps[k+"|"+src] = alt
+		g.ren.mu.Unlock()
+	}
+	differ, rows := compareAll(eps, others, have)
+	var sources, differs []string
+	for _, src := range numberingSources {
+		alt, ok := others[src]
+		if !ok {
+			continue
+		}
+		sources = append(sources, src)
+		name := sourceName(src)
+		switch {
+		case chosen == src:
+			g.renTVmStatus(k, src, season, show, "chosen", name+"'s numbering is used for this season")
+		case !differ[src]:
+			g.renTVmStatus(k, src, season, show, "agree", fmt.Sprintf("agrees with TMDB (%d episodes)", len(alt)))
+		case chosen != "":
+			g.renTVmStatus(k, src, season, show, "chosen", "numbers it differently; "+sourceName(chosen)+"'s numbering is used, as you chose")
+		default:
+			g.renTVmStatus(k, src, season, show, "differ", "numbers it differently (see below)")
+		}
+		if differ[src] {
+			differs = append(differs, src)
+		}
+	}
+	if chosen != "" || len(differs) == 0 {
+		return
 	}
 	g.ren.mu.Lock()
 	defer g.ren.mu.Unlock()
-	if g.ren.tvmEps == nil {
-		g.ren.tvmEps = map[string][]tvmazeEp{}
-	}
-	g.ren.tvmEps[k] = tvm
-	if chosen != "" || !differ {
-		return
-	}
 	for _, x := range g.ren.numSug {
 		if x.Key == k {
 			return
 		}
 	}
-	sum := fmt.Sprintf("TMDB has %d episodes in this season and TVmaze %d", len(eps), len(tvm))
-	if len(eps) == len(tvm) {
+	var counts, parts []string
+	for _, src := range differs {
+		alt := others[src]
+		if len(alt) != len(eps) {
+			counts = append(counts, fmt.Sprintf("%s %d", sourceName(src), len(alt)))
+			continue
+		}
 		n := 0
 		for _, r := range rows {
-			if r.Differ {
+			x := r.TVmaze
+			if src == "tvdb" {
+				x = r.TVDB
+			}
+			if cellDiffers(r.TMDB, x) {
 				n++
 			}
 		}
-		sum = fmt.Sprintf("both have %d episodes, but %d of them have different titles at the same number (a different order)", len(eps), n)
+		parts = append(parts, fmt.Sprintf("TMDB and %s both have %d episodes, but %d of them have different titles at the same number (a different order)", sourceName(src), len(eps), n))
 	}
-	g.ren.numSug = append(g.ren.numSug, numberingSuggestion{Key: k, Season: season, Show: show, TMDB: len(eps), TVmaze: len(tvm), Summary: sum, Rows: rows})
+	if len(counts) > 0 {
+		c := counts[len(counts)-1]
+		if len(counts) > 1 {
+			c = strings.Join(counts[:len(counts)-1], ", ") + " and " + c
+		}
+		parts = append([]string{fmt.Sprintf("TMDB has %d episodes in this season, %s", len(eps), c)}, parts...)
+	}
+	sug := numberingSuggestion{Key: k, Season: season, Show: show, TMDB: len(eps), TVmaze: len(others["tvmaze"]), TVDB: len(others["tvdb"]),
+		Sources: sources, Differ: differs, Summary: strings.Join(parts, "; "), Rows: rows}
+	g.ren.numSug = append(g.ren.numSug, sug)
 }
 
-// tvmStatus is what TVmaze said about one season on the list.
+// tvmStatus is what TVmaze or TVDB said about one season on the list.
 type tvmStatus struct {
 	Key    string `json:"key"`
+	Source string `json:"source"` // "tvmaze" or "tvdb"
 	Season int    `json:"season"`
 	Show   string `json:"show"`
 	Kind   string `json:"kind"` // agree | differ | chosen | alone | notfound | offline
 	Text   string `json:"text"`
 }
 
-func (g *guiServer) renTVmStatus(k string, season int, show, kind, text string) {
+func (g *guiServer) renTVmStatus(k, src string, season int, show, kind, text string) {
 	g.ren.mu.Lock()
 	defer g.ren.mu.Unlock()
 	if g.ren.tvmStatus == nil {
 		g.ren.tvmStatus = map[string]tvmStatus{}
 	}
-	g.ren.tvmStatus[k] = tvmStatus{Key: k, Season: season, Show: show, Kind: kind, Text: text}
+	g.ren.tvmStatus[k+"|"+src] = tvmStatus{Key: k, Source: src, Season: season, Show: show, Kind: kind, Text: text}
 }
 
 // renTVmazeAlone: a season TMDB has nothing for; TVmaze's answer is shown.
@@ -572,25 +620,28 @@ func (g *guiServer) renTVmazeAlone(ctx context.Context, k string, season int, sh
 	id, err := tvmazeShow(ctx, "", 0, show)
 	switch {
 	case err != nil:
-		g.renTVmStatus(k, season, show, "offline", "TMDB has nothing for it, and TVmaze could not be reached")
+		g.renTVmStatus(k, "tvmaze", season, show, "offline", "TMDB has nothing for it, and TVmaze could not be reached")
 	case id == 0:
-		g.renTVmStatus(k, season, show, "notfound", "neither TMDB nor TVmaze has this show (use Edit to search)")
+		g.renTVmStatus(k, "tvmaze", season, show, "notfound", "neither TMDB nor TVmaze has this show (use Edit to search)")
 	default:
 		eps, err := tvmazeSeason(ctx, id, season)
 		if err != nil || len(eps) == 0 {
-			g.renTVmStatus(k, season, show, "notfound", fmt.Sprintf("TMDB has nothing for it; TVmaze has the show but no season %d", season))
+			g.renTVmStatus(k, "tvmaze", season, show, "notfound", fmt.Sprintf("TMDB has nothing for it; TVmaze has the show but no season %d", season))
 			return
 		}
-		g.renTVmStatus(k, season, show, "alone", fmt.Sprintf("TMDB has nothing for it; filled in from TVmaze (%d episodes)", len(eps)))
+		g.renTVmStatus(k, "tvmaze", season, show, "alone", fmt.Sprintf("TMDB has nothing for it; filled in from TVmaze (%d episodes)", len(eps)))
 	}
 }
 
-// renNumbering sets how a season is numbered: "tvmaze" (titles from TVmaze, by
-// the files' own numbers; double / split marks for it are dropped) or "tmdb"
-// (as before). The season's files are looked up again.
+// renNumbering sets how a season is numbered: "tvmaze" or "tvdb" (titles from
+// TVmaze or TVDB, by the files' own numbers; double / split marks for it are
+// dropped) or "tmdb" (as before). The season's files are looked up again.
 func (g *guiServer) renNumbering(k, source string) map[string]any {
-	if source != "tvmaze" && source != "tmdb" {
+	if source != "tvmaze" && source != "tvdb" && source != "tmdb" {
 		return failResult("unknown numbering")
+	}
+	if source == "tvdb" && !g.tvdbAuth().on() {
+		return failResult("Add your TVDB API key and PIN in Settings (⚙) first.")
 	}
 	g.setTVNumbering(k, source)
 	g.ren.mu.Lock()
@@ -606,7 +657,7 @@ func (g *guiServer) renNumbering(k, source string) map[string]any {
 		}
 	}
 	g.ren.numSug = sug
-	if source == "tvmaze" {
+	if source == "tvmaze" || source == "tvdb" {
 		delete(g.ren.shifts, k)
 		var ds []doubleSuggestion
 		for _, x := range g.ren.suggest {
@@ -745,12 +796,10 @@ func (g *guiServer) renSpot() {
 			continue
 		}
 		numbering := g.tvNumbering()[s.key]
-		if g.tvmazeOn() || numbering == "tvmaze" {
-			g.renCompareTVmaze(ctx, key, id, show, s.key, s.season, eps, s.files, numbering)
-		}
+		g.renCompareSeason(ctx, key, g.tvdbAuth(), g.tvmazeOn(), id, show, s.key, s.season, eps, s.files, numbering)
 		cancel()
-		if numbering == "tvmaze" {
-			continue // the files keep their own numbers, TVmaze's way: no double episodes to look for
+		if numbering == "tvmaze" || numbering == "tvdb" {
+			continue // the files keep their own numbers, TVmaze's or TVDB's way: no double episodes to look for
 		}
 		for n, m := range s.files { // spotting a double needs lengths, and single-episode files
 			if m <= 0 {
@@ -872,7 +921,7 @@ func (g *guiServer) renLookupAgain(ids []int, extra map[string]tmdbPick, again b
 			for k, v := range extra {
 				picks[k] = v
 			}
-			lk := &tmdbLookup{key: key, coverDir: dir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(), tvmaze: g.tvmazeOn()}
+			lk := &tmdbLookup{key: key, coverDir: dir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(), tvmaze: g.tvmazeOn(), tvdb: g.tvdbAuth()}
 			for _, r := range mine {
 				g.ren.mu.Lock()
 				path := r.Path

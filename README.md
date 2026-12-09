@@ -643,6 +643,14 @@ subtitles and container from the target to get a video bitrate, then:
     TMDB); a TVmaze episode about twice the usual length still gets twice the size with Target file size. The choice
     is remembered per show and season, and **Use TMDB's instead** undoes it. Turn the second opinion off in
     ⚙ Settings. Without TVmaze (offline, show not found), TMDB alone is used, as before.
+  - **TVDB, with your own key:** add your TVDB API key and subscriber PIN in ⚙ Settings (**Check** tries them; they
+    are kept in Windows' Credential Manager, like the TMDB key). Each season is then also compared with TVDB's
+    numbering (its aired order, the one Plex uses when a show is set to TVDB's ordering). Where TMDB, TVDB and TVmaze
+    disagree, all three are shown side by side and you choose: **Use TVDB's numbering** works like TVmaze's (the files
+    keep their own numbers and get TVDB's episode titles; the show's name, year and poster still come from TMDB), and
+    the choice is remembered per show and season. A "TVDB" line above the list says what TVDB said about each
+    season. When TMDB has the show but not an episode, TVDB is asked before TVmaze. Films always use TMDB. Without
+    a key, TVDB is never asked.
   - **When TMDB has nothing,** TVmaze fills the file in by itself: a show TMDB does not have (name, year, episode
     titles, poster), or an episode it does not have. The searches (Edit, and "Which one?") list TVmaze's shows after
     TMDB's, marked **TVmaze**. A "TVmaze second opinion" line above the list says what TVmaze said about each

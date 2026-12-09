@@ -6,11 +6,7 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-- **TVDB support with the owner's own key** (requested 9 December 2026; replaces the earlier "TVDB is not used"
-  decision in `CLAUDE.md`). A TVDB key box in ⚙ Settings like the TMDB one, kept in Windows Credential Manager, with
-  a subscriber PIN box (the owner has one) and a "Test" button. TVDB credited in About as its licence asks.
-  Owner's choice: **choose per show** — for TV, TMDB, TVDB and TVmaze episode numbers compared side by side, and
-  the owner picks which one each show and season follows (remembered, as with TVmaze today). Films stay on TMDB.
+Nothing at the moment.
 
 ## Ideas raised, not yet requested
 
@@ -18,6 +14,7 @@ None at the moment.
 
 ## Done
 
+- 1.49.0: TVDB with the owner's own key and subscriber PIN (Credential Manager, Check in ⚙ Settings): TMDB, TVDB (aired order) and TVmaze numberings compared side by side on the Plex names tab and chosen per show and season (`tvdb.go`, `compareAll`, `altFill`); TVDB asked before TVmaze when TMDB lacks an episode; credited in About. Fix: a season TMDB lacks no longer stops the TVmaze / TVDB fill.
 - 1.48.0: sound sync check (`avsync.go`: each kept track's start against the picture compared with the original, more than 45 ms reported; an added compatible track cross-correlated with its kept source at three points, more than 10 ms reported); "Same tracks for this show" / "Same tracks for all" on queued episodes (items carry `showKey` / `show`).
 - 1.47.1: Browse windows in a helper process (`-dialog-helper`), so a crashing File Explorer add-on (ExplorerPatcher) only closes the Browse window, with a message; the owner window is re-enabled; one at a time; in-process fallback on one dedicated STA thread, and a failed COM set-up is no longer ignored.
 - 1.47.0: Start menu shortcut made by Keep the Light (first start; ⚙ Settings Add/Remove; follows the copy last opened; removal remembered); working locally, the thorough and Plex checks read the local file before the copy back, and the copy back is proved by SHA-256 (once more if it differs, then the local file is kept).

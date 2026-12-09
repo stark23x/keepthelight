@@ -52,7 +52,10 @@ which is not in the repository.
   column); narrow windows: one column. Text size zooms the whole page. Appearance: System / Dark / Light and five
   accents (Blue, Teal, Purple, Pink, Red; the owner dropped Green and Orange); every colour is a CSS variable.
 - **TMDB:** English is the default language (a setting). The key lives in Windows Credential Manager. TVmaze is only a
-  second opinion on episode numbers (no key; CC BY-SA, credited in About); TVDB is not used (paid / per-user PIN).
+  second opinion on episode numbers (no key; CC BY-SA, credited in About). TVDB is used with the owner's own key
+  and subscriber PIN (Credential Manager; owner's request, 9 December 2026): its aired order is a third numbering
+  beside TMDB's and TVmaze's, chosen per show and season on the Plex names tab (never asked without a key; films
+  stay on TMDB; credited in About).
 - **Plex-style names** are optional and never applied without being shown first. The Plex names tab renames
   originals (with their subtitle files, undoable); it never renames or creates folders.
 - **Subtitles to SRT:** ASS via FFmpeg; PGS and VobSub read with Tesseract OCR (installed separately, never bundled).
@@ -72,7 +75,9 @@ which is not in the repository.
   - `tracks.go`, `trackrules.go` – track choice, rules and naming.
   - `subs.go`, `ocr.go`, `vobsub.go`, `extsubs.go` – subtitles; the PGS and VobSub readers and Tesseract; added subtitle files.
   - `meta.go` – metadata and replacing the original.
-  - `tmdb.go` – TMDB lookups; `tvmaze.go` – TVmaze, the second opinion on episode numbers.
+  - `tmdb.go` – TMDB lookups; `tvmaze.go` – TVmaze, the second opinion on episode numbers, and the comparison of
+    numberings (`compareAll`, `altSeason`, `altFill`); `tvdb.go` – TVDB with the owner's key and PIN (login, show,
+    season in aired order, the Settings requests).
   - `scan.go` – the library scan.
   - `plexnames.go`, `renamer.go`, `episodes.go` – Plex-style names, the Plex names tab (renaming, undo, the rename log),
     and double / split episodes (renumbering a season; the target size of a double).

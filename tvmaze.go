@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -200,24 +201,42 @@ func plainText(s string) string {
 
 // ---------- comparing the two ----------
 
-// numberingRow is one episode number as TMDB and TVmaze have it.
+// numberingRow is one episode number as TMDB, TVmaze and TVDB have it.
 type numberingRow struct {
 	N      int    `json:"n"`
 	TMDB   string `json:"tmdb"`
 	TVmaze string `json:"tvmaze"`
+	TVDB   string `json:"tvdb"`
 	File   bool   `json:"file"` // one of the files has this number
 	Differ bool   `json:"differ"`
 }
 
-// numberingSuggestion: a season TMDB and TVmaze number differently.
+// numberingSuggestion: a season TMDB and TVmaze or TVDB number differently.
 type numberingSuggestion struct {
 	Key     string         `json:"key"` // shiftKey
 	Season  int            `json:"season"`
 	Show    string         `json:"show"`
-	TMDB    int            `json:"tmdb"`   // episodes in the season
-	TVmaze  int            `json:"tvmaze"` // episodes in the season
+	TMDB    int            `json:"tmdb"`    // episodes in the season
+	TVmaze  int            `json:"tvmaze"`  // episodes in the season (0: not asked or not found)
+	TVDB    int            `json:"tvdb"`    // episodes in the season (0: not asked or not found)
+	Sources []string       `json:"sources"` // the other sources that have the season ("tvdb", "tvmaze")
+	Differ  []string       `json:"differ"`  // those of them that number it differently from TMDB
 	Summary string         `json:"summary"`
 	Rows    []numberingRow `json:"rows"`
+}
+
+// numberingSources: the other numberings, in the order they are shown.
+var numberingSources = []string{"tvdb", "tvmaze"}
+
+// sourceName is how a numbering is named on the page.
+func sourceName(src string) string {
+	switch src {
+	case "tvdb":
+		return "TVDB"
+	case "tvmaze":
+		return "TVmaze"
+	}
+	return "TMDB"
 }
 
 // titleKey is a title reduced for comparing ("Part 1", punctuation and case left out).
@@ -243,6 +262,19 @@ func sameTitle(a, b string) bool {
 
 var reGenericTitle = regexp.MustCompile(`(?i)^(episode|chapter|part)\s*#?\s*\d+$`)
 
+// cellDiffers: TMDB's title x and another source's y at one number disagree.
+func cellDiffers(x, y string) bool {
+	switch {
+	case x == "" && y == "":
+		return false
+	case x == "" || y == "":
+		return true
+	case reGenericTitle.MatchString(x) || reGenericTitle.MatchString(y):
+		return false
+	}
+	return !sameTitle(x, y)
+}
+
 // compareNumbering reports whether TMDB and TVmaze number a season differently:
 // a different number of episodes, or titles that do not match at two or more
 // numbers. files are the episode numbers the files have.
@@ -250,36 +282,69 @@ func compareNumbering(tmdb []tmdbEpisode, tvm []tvmazeEp, files map[int]bool) (b
 	if len(tmdb) == 0 || len(tvm) == 0 {
 		return false, nil
 	}
-	a, b := map[int]string{}, map[int]string{}
+	d, rows := compareAll(tmdb, map[string][]tvmazeEp{"tvmaze": tvm}, files)
+	return d["tvmaze"], rows
+}
+
+// compareAll compares TMDB's season with each other source's (by name: "tvmaze",
+// "tvdb"; a source left out or with no episodes is not compared). differ says,
+// per source, whether it numbers the season differently from TMDB (a different
+// number of episodes, or titles that do not match at two or more numbers).
+func compareAll(tmdb []tmdbEpisode, others map[string][]tvmazeEp, files map[int]bool) (map[string]bool, []numberingRow) {
+	differ := map[string]bool{}
+	if len(tmdb) == 0 {
+		return differ, nil
+	}
+	a := map[int]string{}
 	hi := 0
 	for _, e := range tmdb {
 		a[e.Number] = e.Name
 		hi = max(hi, e.Number)
 	}
-	for _, e := range tvm {
-		b[e.Number] = e.Name
-		hi = max(hi, e.Number)
-	}
-	var rows []numberingRow
-	differ := 0
-	for n := 1; n <= hi; n++ {
-		x, y := a[n], b[n]
-		d := false
-		switch {
-		case x == "" && y == "":
+	by := map[string]map[int]string{}
+	for src, eps := range others {
+		if len(eps) == 0 {
 			continue
-		case x == "" || y == "":
-			d = true
-		case reGenericTitle.MatchString(x) || reGenericTitle.MatchString(y):
-		default:
-			d = !sameTitle(x, y)
 		}
-		if d {
-			differ++
+		m := map[int]string{}
+		for _, e := range eps {
+			m[e.Number] = e.Name
+			hi = max(hi, e.Number)
 		}
-		rows = append(rows, numberingRow{N: n, TMDB: x, TVmaze: y, File: files[n], Differ: d})
+		by[src] = m
 	}
-	return len(tmdb) != len(tvm) || differ >= 2, rows
+	if len(by) == 0 {
+		return differ, nil
+	}
+	count := map[string]int{}
+	var rows []numberingRow
+	for n := 1; n <= hi; n++ {
+		r := numberingRow{N: n, TMDB: a[n], File: files[n]}
+		any := r.TMDB != ""
+		for src, m := range by {
+			y := m[n]
+			any = any || y != ""
+			switch src {
+			case "tvmaze":
+				r.TVmaze = y
+			case "tvdb":
+				r.TVDB = y
+			}
+			if cellDiffers(r.TMDB, y) {
+				r.Differ = true
+				count[src]++
+			}
+		}
+		if any {
+			rows = append(rows, r)
+		}
+	}
+	for src, eps := range others {
+		if len(eps) > 0 {
+			differ[src] = len(tmdb) != len(eps) || count[src] >= 2
+		}
+	}
+	return differ, rows
 }
 
 // tvmazeTitle is the title of the file's episode(s) by TVmaze's numbering
@@ -310,33 +375,89 @@ func tvmazeTitle(eps []tvmazeEp, first, last int) (title, airdate, summary strin
 	return joinTitles(names), airdate, strings.Join(sums, " "), true
 }
 
-// tvmazeFill fills in a file of a season set to TVmaze's numbering: the show
-// (name, year, poster) from TMDB, the episode (title, date, summary) from
-// TVmaze by the file's own number. nil (with why) when TVmaze cannot help, and
-// TMDB's numbering is used instead.
-func tvmazeFill(ctx context.Context, key string, hit *tmdbResult, season int, ep tmdbEp, coverDir string) (*tmdbFill, string) {
-	show, err := tvmazeShow(ctx, key, hit.ID, hit.Title)
-	if err != nil || show == 0 {
-		return nil, "TVmaze not reachable or show not found there: TMDB's numbering used"
+// altSeason is a season as another source (src "tvmaze" or "tvdb") numbers it,
+// for a show TMDB has (tmdbID). why says what went wrong when there are no
+// episodes: "offline", "notfound" (the show), "noseason" or "nokey".
+func altSeason(ctx context.Context, src, tmdbKey string, a tvdbAuth, tmdbID int, show string, season int) (eps []tvmazeEp, why string) {
+	switch src {
+	case "tvmaze":
+		id, err := tvmazeShow(ctx, tmdbKey, tmdbID, show)
+		if err != nil {
+			return nil, "offline"
+		} else if id == 0 {
+			return nil, "notfound"
+		}
+		if eps, err = tvmazeSeason(ctx, id, season); err != nil {
+			return nil, "offline"
+		}
+	case "tvdb":
+		if !a.on() {
+			return nil, "nokey"
+		}
+		id, err := tvdbShow(ctx, a, tmdbKey, tmdbID, show)
+		switch {
+		case errors.Is(err, errTVDBLogin):
+			return nil, "login"
+		case err != nil:
+			return nil, "offline"
+		case id == 0:
+			return nil, "notfound"
+		}
+		if eps, err = tvdbSeason(ctx, a, id, season); errors.Is(err, errTVDBLogin) {
+			return nil, "login"
+		} else if err != nil {
+			return nil, "offline"
+		}
+	default:
+		return nil, "notfound"
 	}
-	eps, err := tvmazeSeason(ctx, show, season)
-	if err != nil {
-		return nil, "TVmaze not reachable: TMDB's numbering used"
+	if len(eps) == 0 {
+		return nil, "noseason"
+	}
+	return eps, ""
+}
+
+// tvmazeFill fills in a file of a season set to TVmaze's numbering (see altFill).
+func tvmazeFill(ctx context.Context, key string, hit *tmdbResult, season int, ep tmdbEp, coverDir string) (*tmdbFill, string) {
+	return altFill(ctx, "tvmaze", key, tvdbAuth{}, hit, season, ep, coverDir)
+}
+
+// altFill fills in a file of a season set to another source's numbering
+// (TVmaze's or TVDB's): the show (name, year, poster) from TMDB, the episode
+// (title, date, summary) from that source by the file's own number. nil (with
+// why) when the source cannot help, and TMDB's numbering is used instead.
+func altFill(ctx context.Context, src, key string, a tvdbAuth, hit *tmdbResult, season int, ep tmdbEp, coverDir string) (*tmdbFill, string) {
+	name := sourceName(src)
+	eps, why := altSeason(ctx, src, key, a, hit.ID, hit.Title, season)
+	switch why {
+	case "":
+	case "nokey":
+		return nil, "no TVDB key in Settings: TMDB's numbering used"
+	case "login":
+		return nil, "TVDB did not accept the key or PIN: TMDB's numbering used"
+	case "offline":
+		return nil, name + " not reachable: TMDB's numbering used"
+	case "noseason":
+		return nil, fmt.Sprintf("%s has no season %d: TMDB's numbering used", name, season)
+	default:
+		return nil, name + " not reachable or show not found there: TMDB's numbering used"
 	}
 	title, air, summary, ok := tvmazeTitle(eps, ep.First, ep.Last)
 	if !ok {
-		return nil, fmt.Sprintf("TVmaze has no %s in season %d: TMDB's numbering used", ep, season)
+		return nil, fmt.Sprintf("%s has no %s in season %d: TMDB's numbering used", name, ep, season)
 	}
 	f, err := tmdbDetails(ctx, key, "tv", hit.ID, season, 0, coverDir)
-	if err != nil {
-		return nil, ""
+	if err != nil { // TMDB may not have the season at all: the show's own details (and poster)
+		if f, err = tmdbDetails(ctx, key, "tv", hit.ID, 0, 0, coverDir); err != nil {
+			return nil, ""
+		}
 	}
-	name, year := f.Title, yearOf(f.Date)
+	show, year := f.Title, yearOf(f.Date)
 	nums := fmt.Sprintf("S%02dE%02d", season, ep.First)
 	if ep.Last > ep.First {
 		nums += fmt.Sprintf("-E%02d", ep.Last)
 	}
-	f.Title = name + " – " + nums
+	f.Title = show + " – " + nums
 	if title != "" {
 		f.Title += " – " + title
 	}
@@ -345,15 +466,16 @@ func tvmazeFill(ctx context.Context, key string, hit *tmdbResult, season int, ep
 	if ep.Last > ep.First && strings.Contains(title, " (Parts ") {
 		plexTitle = baseTitle(title)
 	}
-	f.PlexName = plexEpisodeRangeName(name, year, season, ep, plexTitle)
+	f.PlexName = plexEpisodeRangeName(show, year, season, ep, plexTitle)
 	f.NFO = &nfoDoc{Episodes: tvmazeEpisodesNFO(eps, season, ep.First, ep.Last)}
 	return f, ""
 }
 
 // ---------- the choice, kept per show and season ----------
 
-// tvNumbering is the seasons set to a numbering ("tvmaze", or "tmdb" when TMDB's
-// was kept after a disagreement), by shiftKey; remembered between sessions.
+// tvNumbering is the seasons set to a numbering ("tvmaze", "tvdb", or "tmdb"
+// when TMDB's was kept after a disagreement), by shiftKey; remembered between
+// sessions.
 func (g *guiServer) tvNumbering() map[string]string {
 	m := map[string]string{}
 	_ = json.Unmarshal(g.loadPrefs()["tvNumbering"], &m)

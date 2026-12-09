@@ -18,6 +18,17 @@ The version lives in one place, the `VERSION` file. To release:
 3. Run `go generate` (stamps the version into the exe's file properties).
 4. Run `build.cmd`.
 
+## 1.49.0 - 2026-12-09
+
+- **TVDB, with your own key.** ⚙ Settings has boxes for a TVDB API key and subscriber PIN, with **Check**; both are
+  kept in Windows' Credential Manager. With them, the Plex names tab compares each season's numbering on TMDB, TVDB
+  (its aired order, as Plex's TVDB ordering uses) and TVmaze, shows the three side by side where they disagree, and
+  lets you choose per show and season; **Use TVDB's numbering** gives the files TVDB's episode titles (and NFO
+  details) by their own numbers. When TMDB has the show but not an episode, TVDB is asked before TVmaze. Films stay
+  on TMDB. TVDB is credited in About.
+- **Fixed:** when TMDB had a show but not the season at all, TVmaze could not fill the episode in either (it stopped
+  at TMDB's missing season poster); the show's own poster is used instead.
+
 ## 1.48.0 - 2026-12-06
 
 - **Sound sync is checked.** Every new file is checked that each sound track starts at the same moment, against the
