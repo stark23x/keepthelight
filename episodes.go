@@ -324,5 +324,8 @@ func (g *guiServer) renSizeFactor(input string) float64 {
 	case e.Part > 0:
 		return 0.5
 	}
+	if g.tvAgents()[pk] == "tvdb" { // a show looked up on TVDB: an episode TVDB lists as twice the usual length
+		return tvmazeLengthFactor(g.ren.tvmEps[shiftKey(pk, gs.Season)+"|tvdb"], e.First)
+	}
 	return 0
 }

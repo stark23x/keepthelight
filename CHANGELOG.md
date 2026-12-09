@@ -18,6 +18,20 @@ The version lives in one place, the `VERSION` file. To release:
 3. Run `go generate` (stamps the version into the exe's file properties).
 4. Run `build.cmd`.
 
+## 1.50.0 - 2026-12-09
+
+- **Look a show up on TVDB instead of TMDB.** With a TVDB key in ⚙ Settings, every episode in the queue has a
+  **Look up on TMDB | TVDB** switch, and so does the "Which one?" window. Press **TVDB** and the whole show is looked
+  up there from then on: its name, year and poster, and each episode's title, number (TVDB's aired order), date,
+  description and NFO details. Every waiting episode of the show is looked up again at once, the choice is
+  remembered, and the Plex names tab follows it. **TMDB** switches it back; nothing of the other source is left on a
+  file. When several shows on TVDB share a name, "Which one?" asks once and lists TVDB's shows. In 1.49.0 TVDB could
+  only be chosen for a season's numbering, and only where the sources disagreed, which was easy to miss.
+- TVDB's aired order is now asked for by name (it was the series' default order, which is nearly always the same); a
+  show's episode list is read from TVDB once, not once per season.
+- **Look up metadata on TMDB** (Queue tab) is now **Look up metadata**, and **Look up on TMDB** (Plex names tab) is
+  **Look up**, as shows on TVDB are looked up there.
+
 ## 1.49.0 - 2026-12-09
 
 - **TVDB, with your own key.** ⚙ Settings has boxes for a TVDB API key and subscriber PIN, with **Check**; both are

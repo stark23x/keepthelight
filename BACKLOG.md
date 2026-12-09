@@ -6,13 +6,7 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-- **TVDB as the lookup agent, chosen per show in the queue** (requested 9 December 2026, after 1.49.0: the owner
-  found no way to choose TVDB; 1.49.0 only offers it as a per-season numbering when the sources disagree).
-  - Where: on queued items and in the "Which one?" window, a visible TMDB / TVDB switch per show, remembered per show.
-    (Not chosen: a Settings default, a switch on the Plex names tab, TVDB results in the searches.)
-  - What comes from TVDB for such a show: everything — show name, year, poster, episode titles and numbers
-    (aired order), dates and descriptions, the NFO, and `{tvdb-12345}` in Plex-style names instead of `{tmdb-…}`.
-  - Films stay on TMDB. Uses the key and PIN already in ⚙ Settings.
+Nothing at the moment.
 
 ## Ideas raised, not yet requested
 
@@ -20,6 +14,7 @@ None at the moment.
 
 ## Done
 
+- 1.50.0: TVDB as the lookup agent, chosen per show: a TMDB | TVDB switch on every queued episode and in the "Which one?" window, remembered per show (`tvAgents`); a show on TVDB gets its name, year, poster, episode titles and numbers (aired order), dates, descriptions and NFO from TVDB (`tvdbDetails`, `fileTVDB`); the Plex names tab follows. Episode file names never carried an ID tag (only films have `{tmdb-…}`), so there was none to swap.
 - 1.49.0: TVDB with the owner's own key and subscriber PIN (Credential Manager, Check in ⚙ Settings): TMDB, TVDB (aired order) and TVmaze numberings compared side by side on the Plex names tab and chosen per show and season (`tvdb.go`, `compareAll`, `altFill`); TVDB asked before TVmaze when TMDB lacks an episode; credited in About. Fix: a season TMDB lacks no longer stops the TVmaze / TVDB fill.
 - 1.48.0: sound sync check (`avsync.go`: each kept track's start against the picture compared with the original, more than 45 ms reported; an added compatible track cross-correlated with its kept source at three points, more than 10 ms reported); "Same tracks for this show" / "Same tracks for all" on queued episodes (items carry `showKey` / `show`).
 - 1.47.1: Browse windows in a helper process (`-dialog-helper`), so a crashing File Explorer add-on (ExplorerPatcher) only closes the Browse window, with a message; the owner window is re-enabled; one at a time; in-process fallback on one dedicated STA thread, and a failed COM set-up is no longer ignored.

@@ -512,6 +512,7 @@ func (g *guiServer) tmdbCall(ctx context.Context, name string, body []byte) map[
 		Kind, Query, Year, Path, Tag string
 		ID, Season, Episode          int
 		Key                          string
+		Source                       string // "tvdb": search TVDB's shows instead (the "Which one?" window)
 	}
 	_ = json.Unmarshal(body, &b)
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -520,6 +521,17 @@ func (g *guiServer) tmdbCall(ctx context.Context, name string, body []byte) map[
 	case "tmdbGuess":
 		return map[string]any{"ok": true, "guess": guessSearch(b.Path, b.Tag), "hasKey": g.tmdbKey() != ""}
 	case "tmdbSearch":
+		if b.Source == "tvdb" && b.Kind == "tv" {
+			a := g.tvdbAuth()
+			if !a.on() {
+				return failResult("Add your TVDB API key and PIN in Settings (⚙) first.")
+			}
+			res, err := tvdbSearchShows(ctx, a, b.Query, b.Year, true)
+			if err != nil {
+				return failResult(err.Error())
+			}
+			return map[string]any{"ok": true, "results": res}
+		}
 		res, err := tmdbSearch(ctx, g.tmdbKey(), b.Kind, b.Query, b.Year)
 		if b.Kind == "tv" && g.tvmazeOn() { // TVmaze's shows too, after TMDB's (marked "TVmaze")
 			if more, e2 := tvmazeSearch(ctx, b.Query); e2 == nil {
@@ -576,6 +588,7 @@ func (g *guiServer) tmdbCall(ctx context.Context, name string, body []byte) map[
 		return okResult()
 	case "tmdbForget":
 		_ = g.savePref("tmdbPicks", json.RawMessage(`{}`))
+		g.forgetTVDBPicks()
 		return okResult()
 	case "tmdbTestKey":
 		var r struct{}
@@ -670,8 +683,9 @@ type tmdbAsk struct {
 	Files   int    `json:"files"`
 	Example string `json:"example"`
 	IDs     []int  `json:"ids"`
-	Rows    []int  `json:"rows,omitempty"` // files on the Plex names tab (not in the queue)
-	None    bool   `json:"none"`           // nothing was found (rather than several)
+	Rows    []int  `json:"rows,omitempty"`  // files on the Plex names tab (not in the queue)
+	None    bool   `json:"none"`            // nothing was found (rather than several)
+	Agent   string `json:"agent,omitempty"` // "tvdb": the show is looked up on TVDB
 }
 
 // tmdbUnsettled lists the waiting files still needing a match, by title.
@@ -688,8 +702,8 @@ func (g *guiServer) tmdbUnsettled() []tmdbAsk {
 			Note string `json:"tmdbNote"`
 		}
 		_ = json.Unmarshal(it.Raw, &m)
-		none := strings.HasPrefix(m.Note, "TMDB: nothing found")
-		if !none && !strings.HasPrefix(m.Note, "TMDB: needs a match") {
+		none := noteNothingFound(m.Note)
+		if !none && !noteNeedsMatch(m.Note) {
 			continue
 		}
 		gs := guessSearch(it.Input, "")
@@ -706,6 +720,10 @@ func (g *guiServer) tmdbUnsettled() []tmdbAsk {
 		list[i].IDs = append(list[i].IDs, it.ID)
 	}
 	list = g.renAsksInto(list)
+	agents := g.tvAgents()
+	for i := range list {
+		list[i].Agent = agents[list[i].Key]
+	}
 	sort.SliceStable(list, func(a, b int) bool { return list[a].Files > list[b].Files })
 	return list
 }
@@ -713,8 +731,11 @@ func (g *guiServer) tmdbUnsettled() []tmdbAsk {
 // tmdbChoose settles a title: the choice is remembered, and every waiting file
 // with that title is filled in from it (each episode with its own season and episode).
 func (g *guiServer) tmdbChoose(key string, p tmdbPick) map[string]any {
-	if p.ID <= 0 || (p.Kind != "movie" && p.Kind != "tv" && p.Kind != "tvmaze") {
+	if p.ID <= 0 || (p.Kind != "movie" && p.Kind != "tv" && p.Kind != "tvmaze" && p.Kind != "tvdb") {
 		return failResult("nothing chosen")
+	}
+	if p.Kind == "tvdb" && !g.tvdbAuth().on() {
+		return failResult("Add your TVDB API key and PIN in Settings (⚙) first.")
 	}
 	var ids, rows []int
 	for _, a := range g.tmdbUnsettled() {
@@ -725,9 +746,17 @@ func (g *guiServer) tmdbChoose(key string, p tmdbPick) map[string]any {
 	if len(ids) == 0 && len(rows) == 0 {
 		return failResult("those files are no longer waiting for a match")
 	}
-	if !strings.HasPrefix(key, "file|") {
+	switch {
+	case strings.HasPrefix(key, "file|"):
+	case p.Kind == "tvdb": // chosen on TVDB: the show is looked up there from now on
+		g.setShowAgent(key, "tvdb", &p)
+	default:
 		g.rememberTMDB(key, p)
-	} else {
+		if g.tvAgents()[key] == "tvdb" { // chosen on TMDB (or TVmaze): looked up there from now on
+			g.setShowAgent(key, "tmdb", nil)
+		}
+	}
+	if strings.HasPrefix(key, "file|") {
 		g.mu.Lock() // a single file without a title in its name: matched directly
 		g.oneOff = map[string]tmdbPick{key: p}
 		g.mu.Unlock()
@@ -804,10 +833,19 @@ func (g *guiServer) queueTMDB(ids []int) map[string]any { return g.queueTMDBAgai
 // queueTMDBAgain: again=true also looks up files whose title came from TMDB
 // (after a double episode was marked, their numbers changed).
 func (g *guiServer) queueTMDBAgain(ids []int, again bool) map[string]any {
+	return g.queueLookup(ids, again, false)
+}
+
+// queueLookup: clearOnFail=true (a show was switched between TMDB and TVDB)
+// also takes away what the earlier lookup filled in when the new one finds
+// nothing, so no file keeps the other source's title, name or numbers.
+func (g *guiServer) queueLookup(ids []int, again, clearOnFail bool) map[string]any {
 	key := g.tmdbKey()
-	if key == "" {
+	agents := g.tvAgents()
+	if key == "" && !g.tvdbAuth().on() {
 		return failResult("Add your free TMDB API key in Settings (⚙) first.")
 	}
+	filled := map[int]bool{} // files an earlier lookup filled in
 	want := map[int]bool{}
 	for _, id := range ids {
 		want[id] = true
@@ -821,12 +859,13 @@ func (g *guiServer) queueTMDBAgain(ids []int, again bool) map[string]any {
 					Note string `json:"tmdbNote"`
 				}
 				_ = json.Unmarshal(it.Raw, &m)
-				if !again || !strings.HasPrefix(m.Note, "TMDB: ") {
+				if !again || !isLookupNote(m.Note) {
 					continue
 				}
+				filled[it.ID] = true
 			}
 			todo = append(todo, it.ID)
-			setRawField(it, "tmdbNote", "TMDB: looking up…")
+			setRawField(it, "tmdbNote", lookingUpNote(agents[seriesKey(it.Input)]))
 		}
 	}
 	g.mu.Unlock()
@@ -843,7 +882,8 @@ func (g *guiServer) queueTMDBAgain(ids []int, again bool) map[string]any {
 		}
 		g.oneOff = nil
 		g.mu.Unlock()
-		lk := &tmdbLookup{key: key, coverDir: dir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(), tvmaze: g.tvmazeOn(), tvdb: g.tvdbAuth()}
+		lk := &tmdbLookup{key: key, coverDir: dir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(), tvmaze: g.tvmazeOn(), tvdb: g.tvdbAuth(),
+			agents: g.tvAgents(), tvdbPicks: g.tvdbPicks()}
 		for _, id := range todo {
 			g.mu.Lock()
 			it := g.findItemLocked(id)
@@ -879,6 +919,26 @@ func (g *guiServer) queueTMDBAgain(ids []int, again bool) map[string]any {
 					if meta.nfo != nil { // written beside the new file only if "NFO file for Plex" is ticked
 						setRawField(it, "nfo", meta.nfo)
 					}
+				} else if clearOnFail && filled[id] {
+					if old := it.s.Meta; old != nil {
+						m := *old
+						m.Tags = map[string]string{}
+						for k, v := range old.Tags {
+							if k != "title" && k != "date" && k != "description" {
+								m.Tags[k] = v
+							}
+						}
+						if strings.HasPrefix(m.Cover, dir) { // the poster the earlier lookup downloaded
+							m.Cover = ""
+						}
+						if len(m.Tags) == 0 && len(m.Tracks) == 0 && m.Chapters == nil && m.Cover == "" && !m.RemoveCover {
+							setRawField(it, "meta", nil)
+						} else {
+							setRawField(it, "meta", &m)
+						}
+					}
+					setRawField(it, "plexName", "")
+					setRawField(it, "nfo", nil)
 				}
 				setRawField(it, "tmdbNote", note)
 				var s settings
@@ -907,6 +967,9 @@ type tmdbLookup struct {
 	numbering     map[string]string    // seasons (shiftKey) numbered another source's way: "tvmaze" or "tvdb" (tvmaze.go)
 	tvmaze        bool                 // TVmaze may be asked when TMDB has nothing (the setting)
 	tvdb          tvdbAuth             // the TVDB key and PIN ("": TVDB is not asked; tvdb.go)
+	agents        map[string]string    // shows (pick key) looked up on TVDB instead: "tvdb" (tvdb.go)
+	tvdbPicks     map[string]tmdbPick  // the TVDB series chosen by hand for a show
+	foundTVDB     map[string]*tmdbFound
 }
 
 type tmdbFound struct {
@@ -950,6 +1013,9 @@ func (lk *tmdbLookup) file(input string) (string, *MetaEdit) {
 	pk := tmdbPickKey(gs)
 	if pk == "" {
 		pk = "file|" + input
+	}
+	if p, ok := lk.picks[pk]; (ok && p.Kind == "tvdb") || lk.agents[pk] == "tvdb" {
+		return lk.fileTVDB(ctx, input, gs, pk) // this show is looked up on TVDB
 	}
 	if _, ok := lk.picks[pk]; gs.Query == "" && !ok {
 		return "TMDB: needs a match (no title in the file name; choose it, or use Edit)", nil

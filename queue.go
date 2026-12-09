@@ -54,6 +54,7 @@ type queueItem struct {
 	Check     string          `json:"check,omitempty"`     // the thorough check's result, when it is on
 	ShowKey   string          `json:"showKey,omitempty"`   // an episode: the show it belongs to (seriesKey), for "Same tracks for this show"
 	Show      string          `json:"show,omitempty"`      // ... and the show's name
+	Agent     string          `json:"agent,omitempty"`     // ... and "tvdb" when the show is looked up on TVDB (else TMDB)
 	showDone  bool            // ShowKey / Show worked out
 
 	s           settings
@@ -344,6 +345,9 @@ func seriesKey(input string) string {
 
 // seriesTitle is the show's name for the window: TMDB's when it was matched.
 func (g *guiServer) seriesTitle(input string) string {
+	if e := g.agentEntries()[seriesKey(input)]; e.Agent == "tvdb" && e.Title != "" {
+		return e.Title
+	}
 	if p, ok := g.tmdbPicks()[seriesKey(input)]; ok && p.Title != "" {
 		return p.Title
 	}
@@ -1268,6 +1272,7 @@ func capitalize(s string) string {
 func (g *guiServer) queueStatusLocked() map[string]any {
 	items := make([]queueItem, 0, len(g.q.items)) // copies: they are encoded after the lock is released
 	counts := map[string]int{}
+	agents := g.tvAgents()
 	for _, it := range g.q.items {
 		if it.Status == stRunning && it.job != nil {
 			it.Percent = it.job.prog.percent()
@@ -1279,6 +1284,7 @@ func (g *guiServer) queueStatusLocked() map[string]any {
 				it.Show = g.seriesTitle(it.Input)
 			}
 		}
+		it.Agent = agents[it.ShowKey]
 		items = append(items, *it)
 	}
 	g.fillTimesLocked(items)

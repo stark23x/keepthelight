@@ -336,6 +336,14 @@
   .prow .pside { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
   .prow .pside button { padding: 3px 8px; font-size: 12px; }
   .qbtns { display: flex; gap: 4px; }
+  /* TMDB / TVDB: where a show is looked up (a two-part switch) */
+  .agentsw { display: inline-flex; align-items: center; gap: 0; white-space: nowrap; }
+  .agentsw .seglabel { font-size: 11.5px; color: var(--muted); margin-right: 5px; }
+  .agentsw button { border-radius: 0; margin: 0; padding: 3px 8px; font-size: 12px; }
+  .agentsw button:first-of-type { border-radius: 6px 0 0 6px; }
+  .agentsw button:last-of-type { border-radius: 0 6px 6px 0; margin-left: -1px; }
+  .agentsw button.on { background: var(--accent2); border-color: var(--accent2); color: var(--on-accent); font-weight: 600; cursor: default; }
+  .whichsource { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; flex-wrap: wrap; }
   .qbtns button { padding: 3px 8px; font-size: 12px; }
   .qmini { height: 4px; border-radius: 9px; background: var(--line); overflow: hidden; grid-column: 1 / -1; }
   .qmini > div { height: 100%; background: var(--accent); width: 0; }
@@ -816,7 +824,7 @@
       <button id="qAddFolder">Add folder…</button>
       <button id="qApply" class="hidden" title="Give every file that has not started the settings shown below">Use current settings for waiting files</button>
       <select id="qProfile" class="hidden" style="width:auto" title="Give every file that has not started the settings of a profile"><option value="">Apply a profile to waiting files…</option></select>
-      <button id="qTMDB" class="hidden" title="Find each waiting file on TMDB: a clear match fills in its title, date, description and cover; others are marked to choose with Edit">Look up metadata on TMDB</button>
+      <button id="qTMDB" class="hidden" title="Find each waiting file on TMDB (a show switched to TVDB: on TVDB): a clear match fills in its title, date, description and cover; others are marked to choose">Look up metadata</button>
       <button id="qClear" class="hidden">Clear finished</button>
       <button id="qReport" class="hidden" title="What happened to each file of the last run: sizes before and after, time taken, settings, warnings">Open the last run's report</button>
       <button id="qPlexReview" class="hidden" title="See the Plex-style names offered after TMDB matches, and choose which to use">Review names</button>
@@ -898,7 +906,7 @@
     <div class="row" style="flex-wrap:wrap; gap:8px">
       <button id="plexAddFiles">Add files…</button>
       <button id="plexAddFolder">Add folder…</button>
-      <button id="plexLookup" title="Find the files on TMDB (selected files, or all of them when none is selected)">Look up on TMDB</button>
+      <button id="plexLookup" title="Find the files on TMDB, or on TVDB for a show switched to it (selected files, or all of them when none is selected)">Look up</button>
       <button id="plexWhich" class="hidden">Which one?</button>
       <div class="grow"></div>
       <select id="plexShow" style="width:auto" aria-label="Show"><option value="all">all files</option><option value="todo">needing attention</option><option value="ready">ready to rename</option></select>
@@ -1039,10 +1047,12 @@
         <div style="width:110px"><label for="tvdbPin">Subscriber PIN</label><input type="password" id="tvdbPin" spellcheck="false" autocomplete="off" placeholder="not set"></div>
         <button id="tvdbShow" title="Show or hide the key and PIN">Show</button><button id="tvdbCheck">Check</button></div>
       <div id="tvdbNote" class="note hidden"></div>
-      <div class="hint">When set, the Plex names tab also asks <a href="https://thetvdb.com">TVDB</a> how each season is numbered (its aired order,
-        the one Plex uses when a show is set to TVDB's ordering). TMDB, TVDB and TVmaze are shown side by side wherever they disagree, and
-        you choose which one each show and season follows; the choice is remembered. Films always use TMDB. The key and PIN are kept in
-        Windows' Credential Manager, for your Windows account on this PC only; not in the settings file, profiles or exports.</div>
+      <div class="hint">When set, every episode in the queue gets a <b>TMDB | TVDB</b> switch (so does the "Which one?" window). Switch a show to
+        <a href="https://thetvdb.com">TVDB</a> and everything about it comes from TVDB: its name, year and poster, and each episode's title, number
+        (TVDB's aired order, the one Plex uses when a show is set to TVDB's ordering), date and description. The choice applies to the whole show,
+        is remembered, and the Plex names tab follows it. For shows left on TMDB, the Plex names tab still compares each season's numbering
+        with TVDB's and TVmaze's and lets you choose where they disagree. Films always use TMDB. The key and PIN are kept in Windows'
+        Credential Manager, for your Windows account on this PC only; not in the settings file, profiles or exports.</div>
       <div class="row" style="margin-top:10px; align-items:center"><span class="hint grow" id="tmdbPicksText">When you match a file by hand, the other files with
         that title follow, and the choice is remembered for later (the next season, say).</span>
         <button id="tmdbForget" class="hidden">Forget remembered matches</button></div>
@@ -1095,6 +1105,7 @@
     <div style="width:96px"><label for="wKind">Kind</label><select id="wKind"><option value="tv">Show</option><option value="movie">Film</option></select></div>
     <button id="wSearch">Search again</button>
   </div>
+  <div class="whichsource hidden" id="wSourceRow"><span id="wSource"></span><span class="hint" id="wSourceHint"></span></div>
   <div id="wResults"></div>
   <button id="wMore" class="linkbtn hidden"></button>
   <div class="actions" style="margin-top:12px"><button id="wSkip">Skip this one</button><span class="grow"></span><button id="wClose">Close</button></div>
@@ -1956,7 +1967,7 @@ async function endEdit(save) {
   }
   if (picked) { // matched on TMDB by hand: the other waiting files with that title follow
     const f = await api('queueTMDBFollow', { id: editedId });
-    if (f && f.ok && f.files) notify((f.title ? f.title + ': ' : '') + 'filling in ' + f.files + ' more ' + (f.files === 1 ? 'file' : 'files') + ' from TMDB.');
+    if (f && f.ok && f.files) notify((f.title ? f.title + ': ' : '') + 'filling in ' + f.files + ' more ' + (f.files === 1 ? 'file' : 'files') + '.');
     poll();
   }
 }
@@ -2577,6 +2588,7 @@ async function tmdbPrefill(input) {
 function resultTitle(x) {
   const t = el('div', 'ttl', x.title + (x.year ? ' (' + x.year + ')' : ''));
   if (x.kind === 'tvmaze') { const b = el('span', 'srcbadge', 'TVmaze'); b.title = 'Found on TVmaze (TMDB results come first)'; t.append(b); }
+  if (x.kind === 'tvdb') { const b = el('span', 'srcbadge', 'TVDB'); b.title = 'Found on TVDB'; t.append(b); }
   return t;
 }
 async function tmdbSearch() {
@@ -2760,7 +2772,7 @@ $('tvdbCheck').onclick = async () => {
   n.textContent = r.ok ? 'TVDB accepted the key' + ($('tvdbPin').value.trim() ? ' and PIN.' : '.') : r.error;
 };
 $('qTMDB').onclick = async () => {
-  if (!$('tmdbKey').value.trim()) { showError('Add your free TMDB API key in Settings (⚙) first.'); return; }
+  if (!$('tmdbKey').value.trim() && !tvdbOn()) { showError('Add your free TMDB API key in Settings (⚙) first.'); return; }
   const r = await api('queueTMDB', { ids: [] });
   if (!r.ok) showError(r.error); else tmdbAwaiting = true;
   poll();
@@ -2808,11 +2820,39 @@ $('plexApply').onclick = async () => {
   poll();
 };
 
+// ---------- TMDB or TVDB: where a show is looked up ----------
+// With a TVDB key in Settings, every episode in the queue (and the "Which one?" window) has this switch.
+// It applies to the whole show and is remembered.
+function tvdbOn() { return !!$('tvdbKey').value.trim(); }
+function agentSwitch(current, tips, choose) {
+  const seg = el('span', 'agentsw');
+  seg.append(el('span', 'seglabel', 'Look up on'));
+  ['tmdb', 'tvdb'].forEach(src => {
+    const b = el('button', current === src ? 'on' : '', src === 'tmdb' ? 'TMDB' : 'TVDB');
+    b.type = 'button'; b.dataset.src = src; b.title = tips[src];
+    b.setAttribute('aria-pressed', current === src ? 'true' : 'false');
+    b.onclick = e => { e.stopPropagation(); if (!b.classList.contains('on')) choose(src, b); };
+    seg.append(b);
+  });
+  return seg;
+}
+async function queueAgent(it, src, btn) {
+  btn.disabled = true;
+  const r = await api('queueAgent', { id: it.id, agent: src });
+  btn.disabled = false;
+  if (!r.ok) { showError(r.error); return; }
+  const name = src === 'tvdb' ? 'TVDB' : 'TMDB';
+  notify((r.show || it.show || 'This show') + ' is now looked up on ' + name + '. ' +
+    (r.files ? r.files + (r.files === 1 ? ' waiting episode is' : ' waiting episodes are') + ' being looked up there again.' : 'Its episodes will be looked up there.'));
+  tmdbAwaiting = true; // if the show needs choosing there, "Which one?" opens
+  poll(); if (curTab === 'plex') plexPoll();
+}
+
 // ---------- "Which one?": titles the lookup could not settle ----------
 // Once a lookup has finished, a title with several possible matches (or none) is
 // asked about once, however many files have it; the choice fills in all of them
 // and is remembered. A skipped title is not asked about again this session.
-let tmdbAwaiting = false, whichAsks = [], whichAt = 0;
+let tmdbAwaiting = false, whichAsks = [], whichAt = 0, whichSource = 'tmdb';
 const whichSkipped = new Set();
 function lookupRunning(q) { return (q.items || []).some(it => ((it.settings || {}).tmdbNote || '').includes('looking up')); }
 function whichAfterLookup(q) { // called on each queue update
@@ -2837,16 +2877,34 @@ function showAsk() {
     a.files + (a.files === 1 ? ' file (' : ' files (for example ') + a.example + '). Your choice fills in ' + (a.files === 1 ? 'it' : 'all of them') +
     ', each episode with its own details, and is remembered.';
   $('wQuery').value = a.query || ''; $('wYear').value = a.year || ''; $('wKind').value = a.kind === 'movie' ? 'movie' : 'tv';
+  whichSource = a.agent === 'tvdb' && tvdbOn() ? 'tvdb' : 'tmdb';
   whichSearch();
 }
+// the TMDB / TVDB switch of the window: shown for shows, when there is a TVDB key
+function whichSourceUI() {
+  const show = $('wKind').value === 'tv' && tvdbOn();
+  if (!show) whichSource = 'tmdb';
+  $('wSourceRow').classList.toggle('hidden', !show);
+  if (!show) return;
+  const box = $('wSource'); box.innerHTML = '';
+  box.append(agentSwitch(whichSource, { tmdb: 'Search TMDB. The show you choose is looked up on TMDB.',
+    tvdb: 'Search TVDB. The show you choose is looked up on TVDB: its name, year, poster, and episode titles and numbers.' },
+    src => { whichSource = src; whichSearch(); }));
+  $('wSourceHint').textContent = whichSource === 'tvdb' ? 'Results from TVDB. The show you choose is looked up on TVDB from now on.'
+    : 'Results from TMDB. Switch to TVDB to choose the show there instead.';
+}
+let whichSeq = 0;
 async function whichSearch() {
-  const box = $('wResults'); box.className = ''; box.innerHTML = ''; box.append(el('div', 'hint', 'Searching…'));
+  whichSourceUI();
+  const box = $('wResults'); box.className = ''; box.innerHTML = ''; box.append(el('div', 'hint', whichSource === 'tvdb' ? 'Searching TVDB…' : 'Searching…'));
   $('wMore').classList.add('hidden');
-  const r = await api('tmdbSearch', { kind: $('wKind').value, query: $('wQuery').value.trim(), year: $('wYear').value.trim() });
+  const asked = whichSource, seq = ++whichSeq;
+  const r = await api('tmdbSearch', { kind: $('wKind').value, query: $('wQuery').value.trim(), year: $('wYear').value.trim(), source: asked });
+  if (seq !== whichSeq) return; // a newer search (the switch was pressed meanwhile) has taken over
   box.innerHTML = '';
   if (!r.ok) { box.append(el('div', 'note bad', r.error)); return; }
   const res = r.results || [];
-  if (!res.length) { box.append(el('div', 'hint', 'Nothing found. Try fewer words, another year, or Film instead of Show.')); return; }
+  if (!res.length) { box.append(el('div', 'hint', asked === 'tvdb' ? 'Nothing found on TVDB. Try fewer words or another year, or switch to TMDB.' : 'Nothing found. Try fewer words, another year, or Film instead of Show.')); return; }
   res.forEach((x, i) => {
     const row = el('div', 'tres' + (i >= 3 ? ' extra' : ''));
     let img;
@@ -2869,7 +2927,7 @@ async function whichUse(x, btn) {
   const title = x.title + (x.year ? ' (' + x.year + ')' : ''); // the year tells shows of the same name apart
   const r = await api('tmdbChoose', { key: a.key, pick: { kind: x.kind, id: x.id, title } });
   if (!r.ok) { btn.disabled = false; btn.textContent = 'This one'; showError(r.error); return; }
-  notify(title + ': filling in ' + r.files + (r.files === 1 ? ' file' : ' files') + (x.kind === 'tvmaze' ? ' from TVmaze.' : ' from TMDB.'));
+  notify(title + ': filling in ' + r.files + (r.files === 1 ? ' file' : ' files') + (x.kind === 'tvmaze' ? ' from TVmaze.' : x.kind === 'tvdb' ? ' from TVDB. This show is looked up on TVDB from now on.' : ' from TMDB.'));
   api('prefs', {}).then(p => { if (p && p.ok) tmdbPicksUI(p.tmdbPicks || 0); });
   whichNext(); poll(); if (curTab === 'plex') plexPoll();
 }
@@ -3426,8 +3484,8 @@ window.addEventListener('resize', () => document.querySelectorAll('details.pop[o
 
 // ---------- the Plex names tab ----------
 let plexRows = [], plexSel = new Set(), plexTimer = null, plexAwait = false;
-const PLEX_STATE = { checking: 'Checking the file…', looking: 'Looking it up on TMDB…', new: 'Not looked up yet', needs: 'Which one? Several matches',
-  none: 'Nothing found on TMDB', error: 'TMDB:', ready: '✓ Ready', warn: '⚠', clash: '⚠ Cannot use this name:', same: '✓ Already named so' };
+const PLEX_STATE = { checking: 'Checking the file…', looking: 'Looking it up…', new: 'Not looked up yet', needs: 'Which one? Several matches',
+  none: 'Nothing found', error: 'Lookup:', ready: '✓ Ready', warn: '⚠', clash: '⚠ Cannot use this name:', same: '✓ Already named so' };
 async function plexPoll() {
   if (plexTimer) { clearTimeout(plexTimer); plexTimer = null; }
   const r = await api('renList', {});
@@ -3559,6 +3617,7 @@ function renderPlex() {
     mid.append(to);
     let st = PLEX_STATE[x.state] || x.state;
     if (['warn', 'clash', 'error'].includes(x.state) && x.why) st += ' ' + x.why;
+    if (x.state === 'none' && x.why) st = x.why.charAt(0).toUpperCase() + x.why.slice(1);
     if (x.state === 'ready' && x.details) st += ' · ' + x.details.replace(/\./g, ' · ');
     const stl = el('div', 'pstate ' + x.state, st);
     mid.append(stl);
@@ -3869,17 +3928,25 @@ function renderQueue(q) {
     row.querySelector('.qmini > div').style.width = it.percent + '%';
     if (it.editing) row.querySelector('.qst').textContent = 'Being changed';
     const ownTracks = !!(it.settings && (it.settings.audioTracks || it.settings.subTracks || (it.settings.meta && it.settings.meta.tracks && it.settings.meta.tracks.length)));
-    const tmdbAsk = /^TMDB: (needs a match|nothing found)/.test((it.settings || {}).tmdbNote || '') && !(it.settings.meta && it.settings.meta.tags && it.settings.meta.tags.title);
+    const tmdbAsk = /^(TMDB|TVDB): (needs a match|nothing found)/.test((it.settings || {}).tmdbNote || '') && !(it.settings.meta && it.settings.meta.tags && it.settings.meta.tags.title);
+    const canSwitch = !!it.showKey && (tvdbOn() || it.agent === 'tvdb') && ['waiting', 'checking', 'problem'].includes(it.status) && !it.editing;
     const others = q.items.filter(x => x.id !== it.id && ['waiting', 'checking', 'problem'].includes(x.status) && !x.editing).length;
     const showOthers = it.showKey ? q.items.filter(x => x.id !== it.id && x.showKey === it.showKey && ['waiting', 'checking', 'problem'].includes(x.status) && !x.editing).length : 0;
-    const key = it.status + (q.running ? 'r' : '') + (it.editing ? 'e' : '') + (ownTracks && others ? 'o' + (showOthers ? 's' : '') + (others > showOthers ? 'a' : '') : '') + (tmdbAsk ? 't' : '');
+    const key = it.status + (q.running ? 'r' : '') + (it.editing ? 'e' : '') + (ownTracks && others ? 'o' + (showOthers ? 's' : '') + (others > showOthers ? 'a' : '') : '') + (tmdbAsk ? 't' : '') + (canSwitch ? 'g' + (it.agent || 'tmdb') : '');
     const btns = row.querySelector('.qbtns');
     if (btns.dataset.key !== key) { // rebuild the buttons only when they change
       btns.dataset.key = key; btns.innerHTML = '';
       if ((it.status === 'waiting' || it.status === 'checking' || it.status === 'problem') && !it.editing)
         btns.append(rowButton('Edit', 'Change the settings, tracks and metadata of this file only', () => startEdit(it)));
       if (tmdbAsk && (it.status === 'waiting' || it.status === 'checking' || it.status === 'problem') && !it.editing)
-        btns.append(rowButton('Choose…', 'Choose the right show or film on TMDB; every waiting file with this title follows', () => openWhichOne(it.id)));
+        btns.append(rowButton('Choose…', 'Choose the right show or film; every waiting file with this title follows', () => openWhichOne(it.id)));
+      if (canSwitch) {
+        const show = it.show || 'this show';
+        btns.append(agentSwitch(it.agent === 'tvdb' ? 'tvdb' : 'tmdb', {
+          tmdb: 'Look up ' + show + ' on TMDB. Applies to every waiting episode of the show, and is remembered.',
+          tvdb: 'Look up ' + show + ' on TVDB: its name, year and poster, and each episode\'s title, number (TVDB\'s aired order), date and description. Applies to every waiting episode of the show, and is remembered.' },
+          (src, b) => queueAgent(it, src, b)));
+      }
       if (ownTracks && others && (it.status === 'waiting' || it.status === 'checking' || it.status === 'problem') && !it.editing) {
         // An episode: its show's other episodes only, or every file (both offered); otherwise every file.
         const sameTracks = (label, call, tip, show) => rowButton(label, tip + ' Only files whose tracks match this one (same number, languages and formats) are changed.', async b => {

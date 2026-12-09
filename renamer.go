@@ -298,6 +298,7 @@ var (
 // renCompute fills in each row's proposed name and state. Holds g.ren.mu.
 func (g *guiServer) renComputeLocked() {
 	taken := map[string]int{}
+	agents := g.tvAgents()
 	for _, r := range g.ren.rows {
 		r.Proposed, r.Own = "", r.edited != ""
 		switch {
@@ -330,6 +331,9 @@ func (g *guiServer) renComputeLocked() {
 			}
 			if e := mapEpisode(r.FileEp, r.FileEp2, sh); e.First != r.FileEp || e.Part > 0 || (e.Last > e.First && r.FileEp2 == 0) {
 				r.Mapped = "TMDB " + e.String()
+				if agents[tmdbPickKey(guessSearch(r.Path, ""))] == "tvdb" {
+					r.Mapped = "TVDB " + e.String()
+				}
 			}
 		}
 		to := filepath.Join(filepath.Dir(r.Path), r.Proposed+filepath.Ext(r.Path))
@@ -340,12 +344,12 @@ func (g *guiServer) renComputeLocked() {
 			r.State = "looking"
 		case r.Proposed == "":
 			switch {
-			case strings.HasPrefix(r.Note, "TMDB: needs a match"):
+			case noteNeedsMatch(r.Note):
 				r.State, r.Why = "needs", "several possible matches"
-			case strings.HasPrefix(r.Note, "TMDB: nothing found"):
-				r.State, r.Why = "none", "nothing found on TMDB"
-			case strings.HasPrefix(r.Note, "TMDB:") && r.Note != "":
-				r.State, r.Why = "error", strings.TrimPrefix(r.Note, "TMDB: ")
+			case noteNothingFound(r.Note):
+				r.State, r.Why = "none", "nothing found on "+r.Note[:4]
+			case isLookupNote(r.Note):
+				r.State, r.Why = "error", r.Note[len("TMDB: "):]
 			default:
 				r.State, r.Why = "new", "not looked up yet"
 			}
@@ -387,6 +391,7 @@ func (g *guiServer) renList() map[string]any {
 	var byTVmaze []tvmSeason // seasons on the list that use TVmaze's or TVDB's numbering (so it can be undone)
 	var statuses []tvmStatus // what TVmaze and TVDB said about each season on the list
 	tvmOn, tvdbOn := g.tvmazeOn(), g.tvdbAuth().on()
+	agents := g.tvAgents()
 	seen := map[string]bool{}
 	for _, r := range g.ren.rows {
 		k := r.shiftKey()
@@ -394,12 +399,16 @@ func (g *guiServer) renList() map[string]any {
 			continue
 		}
 		seen[k] = true
-		if src := numbering[k]; src == "tvmaze" || src == "tvdb" {
+		onTVDB := agents[tmdbPickKey(guessSearch(r.Path, ""))] == "tvdb" // the whole show is looked up on TVDB
+		if src := numbering[k]; (src == "tvmaze" || src == "tvdb") && !onTVDB {
 			byTVmaze = append(byTVmaze, tvmSeason{k, r.Season, guessSearch(r.Path, "").Query, src})
 		}
 		for _, src := range numberingSources {
+			if onTVDB && src != "tvdb" {
+				continue
+			}
 			st, ok := g.ren.tvmStatus[k+"|"+src]
-			if ok && (numbering[k] == src || (src == "tvmaze" && tvmOn) || (src == "tvdb" && tvdbOn)) {
+			if ok && (numbering[k] == src || onTVDB || (src == "tvmaze" && tvmOn) || (src == "tvdb" && tvdbOn)) {
 				statuses = append(statuses, st)
 			}
 		}
@@ -768,8 +777,18 @@ func (g *guiServer) renSpot() {
 		shifts[k] = v
 	}
 	g.ren.mu.Unlock()
+	agents := g.tvAgents()
 	for _, s := range todo {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		if gs := guessSearch(s.input, ""); agents[tmdbPickKey(gs)] == "tvdb" {
+			// the show is looked up on TVDB: its season there is what the files are measured against
+			eps, show := g.renTVDBSeason(ctx, key, gs, s.key, s.season)
+			cancel()
+			if len(eps) > 0 {
+				g.renSuggestDoubles(s.key, s.season, show, "TVDB", eps, s.files, s.names, shifts[s.key])
+			}
+			continue
+		}
 		id, show := s.tvID, ""
 		if id == 0 { // a queue file: the show from the remembered match, or a search
 			lk := &tmdbLookup{key: key, picks: g.tmdbPicks(), found: map[string]*tmdbFound{}}
@@ -801,39 +820,87 @@ func (g *guiServer) renSpot() {
 		if numbering == "tvmaze" || numbering == "tvdb" {
 			continue // the files keep their own numbers, TVmaze's or TVDB's way: no double episodes to look for
 		}
-		for n, m := range s.files { // spotting a double needs lengths, and single-episode files
-			if m <= 0 {
-				delete(s.files, n)
+		g.renSuggestDoubles(s.key, s.season, show, "TMDB", eps, s.files, s.names, shifts[s.key])
+	}
+}
+
+// renTVDBSeason: a season of a show looked up on TVDB, as TVDB lists it (in
+// the form the double-episode check reads), and the show's name. It also notes
+// what TVDB said, and keeps the episodes' lengths for the target size of a long one.
+func (g *guiServer) renTVDBSeason(ctx context.Context, key string, gs tmdbGuess, k string, season int) ([]tmdbEpisode, string) {
+	show := gs.Query
+	a := g.tvdbAuth()
+	if !a.on() {
+		g.renTVmStatus(k, "tvdb", season, show, "offline", "this show is set to TVDB, but there is no TVDB key in Settings (⚙)")
+		return nil, show
+	}
+	lk := &tmdbLookup{key: key, picks: g.tmdbPicks(), tvdb: a, tvdbPicks: g.tvdbPicks()}
+	fd := lk.resolveTVDB(ctx, gs, tmdbPickKey(gs))
+	if fd.err != nil || fd.hit == nil {
+		return nil, show // the files' own notes say what is missing
+	}
+	if info, err := tvdbSeries(ctx, a, fd.hit.ID); err == nil {
+		show = info.Name
+	}
+	alt, err := tvdbSeason(ctx, a, fd.hit.ID, season)
+	switch {
+	case err != nil:
+		g.renTVmStatus(k, "tvdb", season, show, "offline", "TVDB could not be reached")
+		return nil, show
+	case len(alt) == 0:
+		g.renTVmStatus(k, "tvdb", season, show, "notfound", fmt.Sprintf("TVDB has the show but no season %d", season))
+		return nil, show
+	}
+	g.renTVmStatus(k, "tvdb", season, show, "chosen", fmt.Sprintf("looked up on TVDB (%d episodes in this season)", len(alt)))
+	g.ren.mu.Lock()
+	if g.ren.tvmEps == nil {
+		g.ren.tvmEps = map[string][]tvmazeEp{}
+	}
+	g.ren.tvmEps[k+"|tvdb"] = alt
+	g.ren.mu.Unlock()
+	eps := make([]tmdbEpisode, 0, len(alt))
+	for _, e := range alt {
+		eps = append(eps, tmdbEpisode{Number: e.Number, Name: e.Name, AirDate: e.Airdate, Runtime: e.Runtime, Overview: e.Summary})
+	}
+	return eps, show
+}
+
+// renSuggestDoubles looks for a file that seems to hold two of the source's
+// episodes (source: "TMDB" or "TVDB") and suggests marking it.
+func (g *guiServer) renSuggestDoubles(key string, season int, show, source string, eps []tmdbEpisode, files map[int]float64, names map[int]string, shifts []epShift) {
+	single := map[int]float64{} // spotting a double needs lengths, and single-episode files
+	for n, m := range files {
+		if m > 0 {
+			single[n] = m
+		}
+	}
+	if len(single) < 3 {
+		return
+	}
+	byNum := map[int]tmdbEpisode{}
+	for _, e := range eps {
+		byNum[e.Number] = e
+	}
+	for _, d := range spotDoubles(single, eps, shifts) {
+		later := 0
+		for n := range single {
+			if n > d.At {
+				later++
 			}
 		}
-		if len(s.files) < 3 {
-			continue
+		e := mapEpisode(d.At, 0, append(append([]epShift(nil), shifts...), d))
+		title := joinTitles([]string{byNum[e.First].Name, byNum[e.First+1].Name})
+		g.ren.mu.Lock()
+		dup := g.ren.dismissed[fmt.Sprintf("%s|%d", key, d.At)]
+		for _, x := range g.ren.suggest {
+			dup = dup || (x.Key == key && x.At == d.At)
 		}
-		byNum := map[int]tmdbEpisode{}
-		for _, e := range eps {
-			byNum[e.Number] = e
+		if !dup {
+			g.ren.suggest = append(g.ren.suggest, doubleSuggestion{Key: key, At: d.At, Season: season, Show: show,
+				File: names[d.At], Title: title, Later: later,
+				Why: fmt.Sprintf("it is %.0f minutes long, about twice the others, and %s has its episodes %d and %d as \"%s\"", single[d.At], source, e.First, e.Last, baseTitle(byNum[e.First].Name))})
 		}
-		for _, d := range spotDoubles(s.files, eps, shifts[s.key]) {
-			later := 0
-			for n := range s.files {
-				if n > d.At {
-					later++
-				}
-			}
-			e := mapEpisode(d.At, 0, append(shifts[s.key], d))
-			title := joinTitles([]string{byNum[e.First].Name, byNum[e.First+1].Name})
-			g.ren.mu.Lock()
-			dup := g.ren.dismissed[fmt.Sprintf("%s|%d", s.key, d.At)]
-			for _, x := range g.ren.suggest {
-				dup = dup || (x.Key == s.key && x.At == d.At)
-			}
-			if !dup {
-				g.ren.suggest = append(g.ren.suggest, doubleSuggestion{Key: s.key, At: d.At, Season: s.season, Show: show,
-					File: s.names[d.At], Title: title, Later: later,
-					Why: fmt.Sprintf("it is %.0f minutes long, about twice the others, and TMDB has its episodes %d and %d as \"%s\"", s.files[d.At], e.First, e.Last, baseTitle(byNum[e.First].Name))})
-			}
-			g.ren.mu.Unlock()
-		}
+		g.ren.mu.Unlock()
 	}
 }
 
@@ -886,7 +953,8 @@ func (g *guiServer) renLookup(ids []int, extra map[string]tmdbPick) map[string]a
 // renLookupAgain: again=true also redoes queue files already filled in from TMDB.
 func (g *guiServer) renLookupAgain(ids []int, extra map[string]tmdbPick, again bool) map[string]any {
 	key := g.tmdbKey()
-	if key == "" {
+	agents := g.tvAgents()
+	if key == "" && !g.tvdbAuth().on() {
 		return failResult("Add your free TMDB API key in Settings (⚙) first.")
 	}
 	want := map[int]bool{}
@@ -903,7 +971,7 @@ func (g *guiServer) renLookupAgain(ids []int, extra map[string]tmdbPick, again b
 		if r.QueueID != 0 {
 			queued = append(queued, r.QueueID)
 		} else if !r.looking {
-			r.looking, r.Note = true, "TMDB: looking up…"
+			r.looking, r.Note = true, lookingUpNote(agents[tmdbPickKey(guessSearch(r.Path, ""))])
 			mine = append(mine, r)
 		}
 	}
@@ -921,7 +989,8 @@ func (g *guiServer) renLookupAgain(ids []int, extra map[string]tmdbPick, again b
 			for k, v := range extra {
 				picks[k] = v
 			}
-			lk := &tmdbLookup{key: key, coverDir: dir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(), tvmaze: g.tvmazeOn(), tvdb: g.tvdbAuth()}
+			lk := &tmdbLookup{key: key, coverDir: dir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(), tvmaze: g.tvmazeOn(), tvdb: g.tvdbAuth(),
+				agents: g.tvAgents(), tvdbPicks: g.tvdbPicks()}
 			for _, r := range mine {
 				g.ren.mu.Lock()
 				path := r.Path
@@ -960,8 +1029,8 @@ func (g *guiServer) renAsksInto(list []tmdbAsk) []tmdbAsk {
 		if r.QueueID != 0 || r.edited != "" {
 			continue
 		}
-		none := strings.HasPrefix(r.Note, "TMDB: nothing found")
-		if !none && !strings.HasPrefix(r.Note, "TMDB: needs a match") {
+		none := noteNothingFound(r.Note)
+		if !none && !noteNeedsMatch(r.Note) {
 			continue
 		}
 		gs := guessSearch(r.Path, "")

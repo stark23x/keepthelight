@@ -94,6 +94,9 @@ type guiServer struct {
 
 	prefsMu   sync.Mutex
 	prefsPath string // settings file (empty = the normal place); set by tests
+
+	agentsMu sync.Mutex
+	agentsC  map[string]tvAgent // the shows looked up on TVDB (tvdb.go); read from the settings once
 }
 
 // request mirrors the settings form in the page.
@@ -1139,6 +1142,13 @@ func (g *guiServer) call(ctx context.Context, name string, q url.Values, body []
 		return g.tmdbCall(ctx, name, body)
 	case "tvdbKeySet", "tvdbTestKey":
 		return g.tvdbCall(ctx, name, body)
+	case "queueAgent": // a queued episode's show: look it up on TMDB or on TVDB
+		var b struct {
+			ID    int
+			Agent string
+		}
+		_ = json.Unmarshal(body, &b)
+		return g.queueAgent(b.ID, b.Agent)
 	case "scanStart":
 		var b struct {
 			Dir, Tag   string
@@ -1463,7 +1473,7 @@ func (g *guiServer) savePref(name string, value json.RawMessage) error {
 	g.prefsMu.Lock() // read, change and write as one step, so two saves cannot undo each other
 	defer g.prefsMu.Unlock()
 	prefs := g.readPrefs()
-	if len(prefs) >= 50 {
+	if len(prefs) >= 80 {
 		if _, exists := prefs[name]; !exists {
 			return fmt.Errorf("too many settings")
 		}

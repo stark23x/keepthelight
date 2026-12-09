@@ -574,7 +574,7 @@ subtitles and container from the target to get a video bitrate, then:
   until the job runs. Needs your own free TMDB API key (or API read access token), entered once in ⚙ Settings:
   create a TMDB account, then Settings → API. The key is kept in Windows' Credential Manager (for your Windows
   account), not in the settings file. The language of titles and descriptions is chosen in ⚙ Settings.
-- **TMDB for the queue:** **Look up metadata on TMDB** (Queue tab), or the check box next to **Add selected to
+- **TMDB for the queue:** **Look up metadata** (Queue tab), or the check box next to **Add selected to
   queue** in the library scan, looks up each waiting file. Only a clear match is used (one result, or one whose title
   and year match the file's name); it fills in the title, date, description and cover, and the queue list shows what
   was found. When a title has several possible matches (or none), a **Which one?** window asks once per title: the
@@ -584,6 +584,22 @@ subtitles and container from the target to get a video bitrate, then:
   and the choice is remembered, so the next season matches straight away (**Forget remembered matches** in
   ⚙ Settings). Each title is searched once per lookup. Files whose title was already changed are skipped.
   This product uses the TMDB API but is not endorsed or certified by TMDB.
+- **TVDB instead of TMDB, per show** (needs your own TVDB API key and subscriber PIN in ⚙ Settings; **Check** tries
+  them, and they are kept in Windows' Credential Manager like the TMDB key). With the key set, every episode in the
+  queue has a **Look up on TMDB | TVDB** switch.
+  - Press **TVDB** and that show is looked up on TVDB from then on: its name, year and poster, and each episode's
+    title, number, date and description (and the NFO) all come from TVDB. Episode numbers are TVDB's aired order, the
+    one Plex uses when a show is set to TVDB's ordering.
+  - The switch applies to the whole show: every waiting episode of it is looked up again straight away, and the
+    choice is remembered for later files. **TMDB** switches it back. Files whose title you typed yourself are left
+    alone.
+  - Keep the Light picks the show on TVDB by itself when only one show goes by that name. When several do (TVDB tells
+    them apart as "The Office (US)" and "The Office"), the **Which one?** window asks once, with the same switch at the
+    top: set to TVDB it lists TVDB's shows, and the one you choose is remembered.
+  - The Plex names tab follows the same choice. For a show on TVDB it says "looked up on TVDB" and asks nothing about
+    numbering; double and split episodes can still be marked there.
+  - Films always use TMDB. Without a key the switch is not shown, and TVDB is never asked.
+  - Metadata provided by [TheTVDB](https://thetvdb.com).
 - **Plex-style names** (optional: **Plex-style names after a TMDB match**, under Files): a file matched on TMDB can
   be named the way Plex expects, with the new file's resolution, `HEVC` and its kind of HDR:
   - films: `Heat (1995).2160p.HEVC.DV.HDR10.{tmdb-949}.mkv`
@@ -613,7 +629,7 @@ subtitles and container from the target to get a video bitrate, then:
   box; the extension never changes.
   - Warnings: a name another file already has, or that two files would get, is not used; an episode name without
     S01E02, or a film name without its (year), is marked ⚠ "Plex may not recognise this" (it can still be used).
-  - **Look up on TMDB** finds the selected files (or all of them); titles with several matches are asked about in
+  - **Look up** finds the selected files (or all of them); titles with several matches are asked about in
     the same **Which one?** window as the queue's.
   - **Rename now** renames the files themselves straight away, after showing the list of changes. Subtitle files
     named after the video (`Film.en.srt`, `Film.forced.srt`) are renamed with it. A file in the queue follows its
@@ -643,14 +659,12 @@ subtitles and container from the target to get a video bitrate, then:
     TMDB); a TVmaze episode about twice the usual length still gets twice the size with Target file size. The choice
     is remembered per show and season, and **Use TMDB's instead** undoes it. Turn the second opinion off in
     ⚙ Settings. Without TVmaze (offline, show not found), TMDB alone is used, as before.
-  - **TVDB, with your own key:** add your TVDB API key and subscriber PIN in ⚙ Settings (**Check** tries them; they
-    are kept in Windows' Credential Manager, like the TMDB key). Each season is then also compared with TVDB's
-    numbering (its aired order, the one Plex uses when a show is set to TVDB's ordering). Where TMDB, TVDB and TVmaze
-    disagree, all three are shown side by side and you choose: **Use TVDB's numbering** works like TVmaze's (the files
-    keep their own numbers and get TVDB's episode titles; the show's name, year and poster still come from TMDB), and
-    the choice is remembered per show and season. A "TVDB" line above the list says what TVDB said about each
-    season. When TMDB has the show but not an episode, TVDB is asked before TVmaze. Films always use TMDB. Without
-    a key, TVDB is never asked.
+  - **TVDB as a third opinion** (for shows left on TMDB, with your TVDB key in ⚙ Settings): each season is also
+    compared with TVDB's numbering (its aired order). Where TMDB, TVDB and TVmaze disagree, all three are shown side
+    by side and you choose: **Use TVDB's numbering** works like TVmaze's (the files keep their own numbers and get
+    TVDB's episode titles; the show's name, year and poster still come from TMDB), and the choice is remembered per
+    show and season. When TMDB has the show but not an episode, TVDB is asked before TVmaze. To take everything for
+    a show from TVDB instead, use the queue's **TMDB | TVDB** switch (above).
   - **When TMDB has nothing,** TVmaze fills the file in by itself: a show TMDB does not have (name, year, episode
     titles, poster), or an episode it does not have. The searches (Edit, and "Which one?") list TVmaze's shows after
     TMDB's, marked **TVmaze**. A "TVmaze second opinion" line above the list says what TVmaze said about each

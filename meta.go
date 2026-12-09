@@ -29,6 +29,7 @@ type MetaEdit struct {
 	plexName string  // a TMDB lookup's Plex-style name for the file (not part of the edit)
 	tvID     int     // ... the show's TMDB number (0: a film)
 	tmdbEp   tmdbEp  // ... and the episode(s) it was looked up as
+	tvdbID   int     // the show's TVDB number, when it was looked up on TVDB
 	nfo      *nfoDoc // ... and what an NFO file for Plex would say
 }
 

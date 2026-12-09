@@ -9,24 +9,34 @@ import (
 	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
-// fakeTVDBServer answers like TVDB's v4 API for Laverne & Shirley (series
-// 77777): season 5 numbered as TVDB has it (23 episodes: the hour-long "We're
-// in the Army, Now" is one), season 6 episode 1, a season 4 episode and a
-// special. The key is "key1" with the PIN "1234". expireOnce makes the next
-// question answer 401 (a token that ran out), once.
+// fakeTVDBServer answers like TVDB's v4 API. The key is "key1" with the PIN
+// "1234". It has:
+//   - Laverne & Shirley (series 77777): season 5 numbered as TVDB has it (23
+//     episodes: the hour-long "We're in the Army, Now" is one), season 6
+//     episode 1, a season 4 episode and a special; a season 5 poster;
+//   - The Office (US) (73244) and The Office (78107), which share a name;
+//   - Doctor Who (2005) (78804), whose name ends in its year.
+//
+// expireOnce makes the next question answer 401 (a token that ran out), once.
+// noLang: the translated list is refused; noOfficial: no aired order (an empty
+// list), so the series' default order is used.
 type fakeTVDBServer struct {
 	mu         sync.Mutex
 	logins     int
 	token      string
 	expireOnce bool
 	paths      []string
-	noLang     bool // the translated list is refused (400)
+	noLang     bool
+	noOfficial bool
+	url        string
 }
 
 func laverneTVDBEps() []map[string]any {
@@ -58,14 +68,39 @@ func laverneTVDBEps() []map[string]any {
 	return eps
 }
 
+func fakeTVDBEps(series int) []map[string]any {
+	ep := func(id, season, n int, name string) map[string]any {
+		return map[string]any{"id": id, "seasonNumber": season, "number": n, "name": name, "aired": "2005-03-24", "runtime": 22, "overview": name + " story."}
+	}
+	switch series {
+	case 77777:
+		return laverneTVDBEps()
+	case 73244:
+		return []map[string]any{ep(7301, 1, 1, "Pilot"), ep(7302, 1, 2, "Diversity Day")}
+	case 78107:
+		return []map[string]any{ep(7801, 1, 1, "Downsize"), ep(7802, 1, 2, "Work Experience")}
+	case 78804:
+		return []map[string]any{ep(7881, 1, 1, "Rose")}
+	}
+	return nil
+}
+
 func fakeTVDB(t *testing.T) *fakeTVDBServer {
 	t.Helper()
 	f := &fakeTVDBServer{}
+	reEps := regexp.MustCompile(`^/v4/series/(\d+)/episodes/(\w+)(?:/(\w+))?$`)
+	reExt := regexp.MustCompile(`^/v4/series/(\d+)/extended$`)
+	reTr := regexp.MustCompile(`^/v4/series/(\d+)/translations/(\w+)$`)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.paths = append(f.paths, r.Method+" "+r.URL.RequestURI())
 		write := func(v any) { b, _ := json.Marshal(v); _, _ = w.Write(b) }
+		if strings.HasPrefix(r.URL.Path, "/img/") || strings.HasPrefix(r.URL.Path, "/banners/") { // pictures need no login
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write([]byte("JPEG:" + r.URL.Path))
+			return
+		}
 		if r.URL.Path == "/v4/login" {
 			var b map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&b)
@@ -84,56 +119,130 @@ func fakeTVDB(t *testing.T) *fakeTVDBServer {
 			w.WriteHeader(401)
 			return
 		}
-		all := laverneTVDBEps()
-		page := r.URL.Query().Get("page")
+		q := r.URL.Query()
 		switch {
 		case r.URL.Path == "/v4/search":
-			if r.URL.Query().Get("type") != "series" {
+			if q.Get("type") != "series" {
 				w.WriteHeader(400)
 				return
 			}
-			write(map[string]any{"data": []map[string]any{
-				{"id": "series-999", "tvdb_id": "999", "name": "Laverne & Shirley & Friends"},
-				{"id": "series-77777", "tvdb_id": "77777", "name": "Laverne & Shirley"}}})
-		case r.URL.Path == "/v4/series/77777/episodes/default/eng":
-			if f.noLang {
+			var res []map[string]any
+			switch name := strings.ToLower(q.Get("query")); {
+			case strings.Contains(name, "laverne"):
+				res = []map[string]any{
+					{"id": "series-999", "tvdb_id": "999", "name": "Laverne & Shirley & Friends", "year": "1981"},
+					{"id": "series-77777", "tvdb_id": "77777", "name": "Laverne & Shirley", "year": "1976", "overview": "Two friends.",
+						"thumbnail": f.url + "/img/thumb-77777.jpg", "translations": map[string]string{"eng": "Laverne & Shirley", "fra": "Laverne et Shirley"},
+						"overviews": map[string]string{"fra": "Deux amies."}}}
+			case strings.Contains(name, "office"):
+				res = []map[string]any{
+					{"id": "series-73244", "tvdb_id": "73244", "name": "The Office (US)", "year": "2005", "aliases": []string{"The Office US"}},
+					{"id": "series-78107", "tvdb_id": "78107", "name": "The Office", "year": "2001"}}
+			case strings.Contains(name, "doctor who"):
+				res = []map[string]any{{"id": "series-78804", "tvdb_id": "78804", "name": "Doctor Who (2005)", "first_air_time": "2005-03-26"}}
+			}
+			if y := q.Get("year"); y != "" {
+				var keep []map[string]any
+				for _, x := range res {
+					if x["year"] == y {
+						keep = append(keep, x)
+					}
+				}
+				res = keep
+			}
+			write(map[string]any{"data": res, "status": "success"})
+		case reExt.MatchString(r.URL.Path):
+			if q.Get("meta") != "translations" {
 				w.WriteHeader(400)
 				return
 			}
-			if r.URL.Query().Has("season") {
-				w.WriteHeader(400) // the language version takes no season
-				return
+			switch reExt.FindStringSubmatch(r.URL.Path)[1] {
+			case "77777":
+				write(map[string]any{"data": map[string]any{"id": 77777, "name": "Laverne & Shirley", "overview": "Base overview.", "firstAired": "1976-01-27",
+					"year": "1976", "image": f.url + "/img/poster-77777.jpg", "slug": "laverne-and-shirley", "originalLanguage": "eng",
+					"genres": []map[string]any{{"id": 15, "name": "Comedy"}},
+					"seasons": []map[string]any{
+						{"number": 5, "image": f.url + "/img/dvd5.jpg", "type": map[string]any{"type": "dvd"}},
+						{"number": 5, "image": f.url + "/img/s5.jpg", "type": map[string]any{"type": "official"}},
+						{"number": 6, "image": nil, "type": map[string]any{"type": "official"}}},
+					"translations": map[string]any{
+						"nameTranslations":     []map[string]any{{"language": "eng", "name": "Laverne & Shirley"}, {"language": "fra", "name": "Laverne et Shirley"}},
+						"overviewTranslations": []map[string]any{{"language": "eng", "overview": "Two friends in Milwaukee."}}}}})
+			case "73244": // an older record: the picture's path only, no translations in the record
+				write(map[string]any{"data": map[string]any{"id": 73244, "name": "The Office (US)", "overview": "A paper company.", "firstAired": "2005-03-24",
+					"year": "2005", "image": "/banners/posters/73244-1.jpg", "originalLanguage": "eng", "genres": []map[string]any{{"name": "Comedy"}}}})
+			case "78107":
+				write(map[string]any{"data": map[string]any{"id": 78107, "name": "The Office", "firstAired": "2001-07-09", "year": "2001", "originalLanguage": "eng"}})
+			case "78804":
+				write(map[string]any{"data": map[string]any{"id": 78804, "name": "Doctor Who (2005)", "firstAired": "2005-03-26", "year": nil, "image": nil,
+					"originalLanguage": "eng", "genres": []map[string]any{{"name": "Anime"}}}})
+			default:
+				w.WriteHeader(404)
 			}
-			half := len(all) / 2
-			if page == "0" {
-				write(map[string]any{"data": map[string]any{"series": map[string]any{"id": 77777}, "episodes": all[:half]},
-					"links": map[string]any{"next": "https://api4.thetvdb.com/v4/series/77777/episodes/default/eng?page=1"}})
+		case reTr.MatchString(r.URL.Path):
+			if m := reTr.FindStringSubmatch(r.URL.Path); m[1] == "77777" && m[2] == "fra" {
+				write(map[string]any{"data": map[string]any{"language": "fra", "name": "Laverne et Shirley", "overview": "Deux amies à Milwaukee."}})
 			} else {
-				write(map[string]any{"data": map[string]any{"series": map[string]any{"id": 77777}, "episodes": all[half:]}, "links": map[string]any{"next": nil}})
+				w.WriteHeader(404)
 			}
-		case r.URL.Path == "/v4/series/77777/episodes/default":
-			season := r.URL.Query().Get("season")
-			var eps []map[string]any
+		case reEps.MatchString(r.URL.Path):
+			m := reEps.FindStringSubmatch(r.URL.Path)
+			id, _ := strconv.Atoi(m[1])
+			order, lang := m[2], m[3]
+			all := fakeTVDBEps(id)
+			if all == nil {
+				w.WriteHeader(404)
+				return
+			}
+			if (order == "official" && f.noOfficial) || (order != "official" && order != "default") {
+				all = []map[string]any{} // an order the series does not have: an empty list, not an error
+			}
+			series := map[string]any{"id": id}
+			if lang != "" {
+				if f.noLang || q.Has("season") { // the language version takes no season
+					w.WriteHeader(400)
+					return
+				}
+				if lang != "eng" { // no translation: the episodes come without titles
+					for _, e := range all {
+						e["name"], e["overview"] = nil, nil
+					}
+				}
+				half := len(all) / 2
+				if id != 77777 {
+					half = len(all)
+				}
+				if q.Get("page") == "0" {
+					var next any = fmt.Sprintf("https://api4.thetvdb.com/v4/series/%d/episodes/%s/%s?page=1", id, order, lang)
+					if half == len(all) {
+						next = nil
+					}
+					write(map[string]any{"data": map[string]any{"series": series, "episodes": all[:half]}, "links": map[string]any{"next": next}})
+				} else {
+					write(map[string]any{"data": map[string]any{"series": series, "episodes": all[half:]}, "links": map[string]any{"next": nil}})
+				}
+				return
+			}
+			eps := []map[string]any{}
 			for _, e := range all {
-				if fmt.Sprint(e["seasonNumber"]) == season {
+				if fmt.Sprint(e["seasonNumber"]) == q.Get("season") {
 					if e["name"] == nil {
 						e["name"] = "Final Base Name"
 					}
 					eps = append(eps, e)
 				}
 			}
-			write(map[string]any{"data": map[string]any{"series": map[string]any{"id": 77777}, "episodes": eps}, "links": map[string]any{"next": nil}})
+			write(map[string]any{"data": map[string]any{"series": series, "episodes": eps}, "links": map[string]any{"next": nil}})
 		default:
 			w.WriteHeader(404)
 		}
 	}))
 	t.Cleanup(srv.Close)
-	old := tvdbAPI
-	tvdbAPI = srv.URL + "/v4"
-	tvdb.mu.Lock()
-	tvdb.tokens, tvdb.shows, tvdb.at, tvdb.eps = map[tvdbAuth]string{}, map[string]int{}, map[string]time.Time{}, map[string][]tvmazeEp{}
-	tvdb.mu.Unlock()
-	t.Cleanup(func() { tvdbAPI = old })
+	f.url = srv.URL
+	old, oldArt := tvdbAPI, tvdbArtworks
+	tvdbAPI, tvdbArtworks = srv.URL+"/v4", srv.URL
+	tvdbForget()
+	t.Cleanup(func() { tvdbAPI, tvdbArtworks = old, oldArt; tvdbForget() })
 	return f
 }
 
@@ -147,6 +256,13 @@ func (f *fakeTVDBServer) count(prefix string) int {
 		}
 	}
 	return n
+}
+
+// tvdbForgetEpisodes: the episodes read are asked for again (the login is kept).
+func tvdbForgetEpisodes() {
+	tvdb.mu.Lock()
+	tvdb.eps, tvdb.all = map[string][]tvmazeEp{}, map[string][]tvdbEpisode{}
+	tvdb.mu.Unlock()
 }
 
 var tvdbKey1 = tvdbAuth{Key: "key1", PIN: "1234"}
@@ -189,7 +305,7 @@ func TestTVDBClient(t *testing.T) {
 	if eps[22].Name != "Final Base Name" {
 		t.Errorf("episode 23 (no English title): %+v", eps[22])
 	}
-	if f.count("GET /v4/series/77777/episodes/default/eng?page=1") != 1 {
+	if f.count("GET /v4/series/77777/episodes/official/eng?page=1") != 1 || f.count("GET /v4/series/77777/episodes/default") != 0 {
 		t.Errorf("second page not read: %v", f.paths)
 	}
 	// asked again: from memory, not TVDB
@@ -198,6 +314,7 @@ func TestTVDBClient(t *testing.T) {
 		t.Errorf("asked TVDB again (%v)", err)
 	}
 	// a token that ran out: one new login, and the question answered
+	tvdbForgetEpisodes()
 	f.mu.Lock()
 	f.expireOnce = true
 	f.mu.Unlock()
@@ -207,16 +324,30 @@ func TestTVDBClient(t *testing.T) {
 	if f.logins != 2 { // the Check (its token is kept for the questions), then the new token
 		t.Errorf("logins: %d", f.logins)
 	}
+	// a later season of the same show: the translated list is not read again
+	n = f.count("GET /v4/series/77777/episodes/official/eng")
+	if eps, err := tvdbSeason(ctx, tvdbKey1, 77777, 4); err != nil || len(eps) != 1 || f.count("GET /v4/series/77777/episodes/official/eng") != n {
+		t.Errorf("season 4: %+v %v (asked again: %v)", eps, err, f.count("GET /v4/series/77777/episodes/official/eng") != n)
+	}
 	// no translations to be had: TVDB's own titles
-	tvdb.mu.Lock()
-	tvdb.eps = map[string][]tvmazeEp{}
-	tvdb.mu.Unlock()
+	tvdbForgetEpisodes()
 	f.mu.Lock()
 	f.noLang = true
 	f.mu.Unlock()
 	if eps, err := tvdbSeason(ctx, tvdbKey1, 77777, 5); err != nil || len(eps) != 23 || eps[11].Name != "The TVDB Twelve" {
 		t.Errorf("without translations: %d %v", len(eps), err)
 	}
+	// a show TVDB lists no aired order for: its default order
+	tvdbForgetEpisodes()
+	f.mu.Lock()
+	f.noLang, f.noOfficial = false, true
+	f.mu.Unlock()
+	if eps, err := tvdbSeason(ctx, tvdbKey1, 77777, 5); err != nil || len(eps) != 23 || f.count("GET /v4/series/77777/episodes/default/eng") == 0 {
+		t.Errorf("without an aired order: %d %v", len(eps), err)
+	}
+	f.mu.Lock()
+	f.noOfficial = false
+	f.mu.Unlock()
 	// a wrong key never gets an answer
 	if _, err := tvdbSeason(ctx, tvdbAuth{Key: "nope"}, 77777, 4); !errors.Is(err, errTVDBLogin) {
 		t.Errorf("wrong key: %v", err)
