@@ -6,7 +6,13 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-Nothing at the moment.
+- **TVDB as the lookup agent, chosen per show in the queue** (requested 9 December 2026, after 1.49.0: the owner
+  found no way to choose TVDB; 1.49.0 only offers it as a per-season numbering when the sources disagree).
+  - Where: on queued items and in the "Which one?" window, a visible TMDB / TVDB switch per show, remembered per show.
+    (Not chosen: a Settings default, a switch on the Plex names tab, TVDB results in the searches.)
+  - What comes from TVDB for such a show: everything — show name, year, poster, episode titles and numbers
+    (aired order), dates and descriptions, the NFO, and `{tvdb-12345}` in Plex-style names instead of `{tmdb-…}`.
+  - Films stay on TMDB. Uses the key and PIN already in ⚙ Settings.
 
 ## Ideas raised, not yet requested
 
