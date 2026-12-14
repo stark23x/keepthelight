@@ -6,7 +6,14 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-Nothing at the moment.
+- **Old XviD/DivX files decode on the processor** (requested 14 December 2026). An XviD AVI with "packed B-frames"
+  (`Forensic Files - S06E30 - Shopping Spree.avi`, mpeg4 ASP 528×396, NVENC on the laptop) crawled at about 1% of
+  normal speed with GPU decoding on and light noise reduction, so the time left showed thousands of minutes; the other
+  files in the queue ran normally, so the card was fine. Fix: for MPEG-4 Part 2 (XviD/DivX) sources, decode on the
+  processor automatically (and unpack packed B-frames with `mpeg4_unpack_bframes`), with a plain log line saying why.
+- **Catch an encode that has nearly stopped** (same request). If a file runs at a tiny fraction of normal speed for a
+  few minutes, stop it and try again with GPU decoding off, instead of leaving it running for days; say so in the log
+  and the queue.
 
 ## Ideas raised, not yet requested
 
