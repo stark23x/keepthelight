@@ -14,16 +14,6 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 - **Catch an encode that has nearly stopped** (same request). If a file runs at a tiny fraction of normal speed for a
   few minutes, stop it and try again with GPU decoding off, instead of leaving it running for days; say so in the log
   and the queue.
-
-## Ideas raised, not yet requested
-
-None at the moment.
-
-## Done
-
-- 1.50.0: TVDB as the lookup agent, chosen per show: a TMDB | TVDB switch on every queued episode and in the "Which one?" window, remembered per show (`tvAgents`); a show on TVDB gets its name, year, poster, episode titles and numbers (aired order), dates, descriptions and NFO from TVDB (`tvdbDetails`, `fileTVDB`); the Plex names tab follows. Episode file names never carried an ID tag (only films have `{tmdb-…}`), so there was none to swap.
-- 1.49.0: TVDB with the owner's own key and subscriber PIN (Credential Manager, Check in ⚙ Settings): TMDB, TVDB (aired order) and TVmaze numberings compared side by side on the Plex names tab and chosen per show and season (`tvdb.go`, `compareAll`, `altFill`); TVDB asked before TVmaze when TMDB lacks an episode; credited in About. Fix: a season TMDB lacks no longer stops the TVmaze / TVDB fill.
-- 1.48.0: sound sync check (`avsync.go`: each kept track's start against the picture compared with the original, more than 45 ms reported; an added compatible track cross-correlated with its kept source at three points, more than 10 ms reported); "Same tracks for this show" / "Same tracks for all" on queued episodes (items carry `showKey` / `sh
 - **Broadcast recordings labelled at their field rate** (requested 19 December 2026). A 1080i UK broadcast recording
   (`Unacceptable.S02E01.1080p.H265.mkv`, really H.264, field-coded, "50 fps, 1k tbn", top field first; NVENC target
   1 GB on the laptop) holds 25 frames a second but is labelled 50. Two effects:
@@ -35,7 +25,17 @@ None at the moment.
     frames, or avg vs r_frame_rate) and give the encoder the real rate, so size targets are met.
 - **Say what the interlace check found** (same request). The log said nothing about interlacing for that file,
   though it is labelled interlaced: the check ran and judged it not interlaced (or could not tell), silently. Log
-  one line either way ("checked: looks progressive (N of M frames combed)" / "could not check").ow`).
+  one line either way ("checked: looks progressive (N of M frames combed)" / "could not check").
+
+## Ideas raised, not yet requested
+
+None at the moment.
+
+## Done
+
+- 1.50.0: TVDB as the lookup agent, chosen per show: a TMDB | TVDB switch on every queued episode and in the "Which one?" window, remembered per show (`tvAgents`); a show on TVDB gets its name, year, poster, episode titles and numbers (aired order), dates, descriptions and NFO from TVDB (`tvdbDetails`, `fileTVDB`); the Plex names tab follows. Episode file names never carried an ID tag (only films have `{tmdb-…}`), so there was none to swap.
+- 1.49.0: TVDB with the owner's own key and subscriber PIN (Credential Manager, Check in ⚙ Settings): TMDB, TVDB (aired order) and TVmaze numberings compared side by side on the Plex names tab and chosen per show and season (`tvdb.go`, `compareAll`, `altFill`); TVDB asked before TVmaze when TMDB lacks an episode; credited in About. Fix: a season TMDB lacks no longer stops the TVmaze / TVDB fill.
+- 1.48.0: sound sync check (`avsync.go`: each kept track's start against the picture compared with the original, more than 45 ms reported; an added compatible track cross-correlated with its kept source at three points, more than 10 ms reported); "Same tracks for this show" / "Same tracks for all" on queued episodes (items carry `showKey` / `show`).
 - 1.47.1: Browse windows in a helper process (`-dialog-helper`), so a crashing File Explorer add-on (ExplorerPatcher) only closes the Browse window, with a message; the owner window is re-enabled; one at a time; in-process fallback on one dedicated STA thread, and a failed COM set-up is no longer ignored.
 - 1.47.0: Start menu shortcut made by Keep the Light (first start; ⚙ Settings Add/Remove; follows the copy last opened; removal remembered); working locally, the thorough and Plex checks read the local file before the copy back, and the copy back is proved by SHA-256 (once more if it differs, then the local file is kept).
 - 1.46.0: NFO file for Plex beside each new file with a TMDB / TVmaze match (films and episodes, doubles one block each; no cast, no tvshow.nfo; never overwrites; setting `nfoFiles`); QuickSync widths a multiple of 16 (`alignForQSV`); a plain message when a hardware encode crashes; a × on every pop-up notice.
