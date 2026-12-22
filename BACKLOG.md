@@ -26,6 +26,16 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 - **Say what the interlace check found** (same request). The log said nothing about interlacing for that file,
   though it is labelled interlaced: the check ran and judged it not interlaced (or could not tell), silently. Log
   one line either way ("checked: looks progressive (N of M frames combed)" / "could not check").
+- **Spot video that cannot be read, before starting** (requested 22 December 2026). `The Mick.S01E05.1080p.H265.mkv`
+  has an encrypted (copy-protected) picture: the video track is `encv` ("Video: none (encv / 0x76636E65), none"), so
+  FFmpeg has no decoder for it. Keep the Light copied all 741 MB to the PC and started the encode before failing. Fix:
+  when a file is checked (added to the queue) and again before any copy, a video track with no known codec is marked as
+  a problem. For `encv` say "The picture in this file is encrypted (copy-protected), so it can't be converted"; for
+  others, that FFmpeg does not know the format. Never offer to unlock it.
+- **Do not blame the graphics driver when FFmpeg refuses a file** (same request). Exit status 0xffffffea is -22
+  ("Invalid argument"), an ordinary FFmpeg error, but the log said "FFmpeg crashed while encoding with NVENC ... usually
+  the graphics driver". Fix: `crashed()` / `hwCrashError` (`gpustuck.go`) only for real crash codes (such as
+  0xC0000005), not small negative FFmpeg codes; otherwise show FFmpeg's own reason.
 
 ## Ideas raised, not yet requested
 
