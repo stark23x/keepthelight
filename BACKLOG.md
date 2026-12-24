@@ -11,6 +11,8 @@ next build". Shipped features move to "Done" with their version number. Nothing 
   normal speed with GPU decoding on and light noise reduction, so the time left showed thousands of minutes; the other
   files in the queue ran normally, so the card was fine. Fix: for MPEG-4 Part 2 (XviD/DivX) sources, decode on the
   processor automatically (and unpack packed B-frames with `mpeg4_unpack_bframes`), with a plain log line saying why.
+  The owner re-ran the file with GPU decoding off and it worked (24 December 2026). Why is not certain: D3D11 has no
+  XviD decoder as far as we know, so FFmpeg may have been falling back to the processor anyway. Check that when building.
 - **Catch an encode that has nearly stopped** (same request). If a file runs at a tiny fraction of normal speed for a
   few minutes, stop it and try again with GPU decoding off, instead of leaving it running for days; say so in the log
   and the queue.
