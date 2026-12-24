@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -999,6 +1000,11 @@ func (g *guiServer) runQueue() {
 					g.addSavedTotalLocked(saved)
 				}
 			}
+			for _, f := range it.fallbacks {
+				if strings.Contains(f, stallRetryWords) {
+					it.Note = strings.TrimPrefix(it.Note+" · nearly stopped at first, so it was done again with GPU decoding off", " · ")
+				}
+			}
 			finished++
 		default:
 			it.Status, it.Note = stFailed, lastError(j.lines)
@@ -1087,6 +1093,8 @@ func (g *guiServer) runQueue() {
 	g.saveQueue()
 }
 
+var reToolReason = regexp.MustCompile(`^(\S+) failed: exit status \S+: (.+)$`)
+
 // lastError picks the most useful line of a failed job's log: the tool's own
 // error message if there is one, rather than just "ffmpeg failed: exit status 1".
 func lastError(lines []string) string {
@@ -1096,6 +1104,9 @@ func lastError(lines []string) string {
 		low := strings.ToLower(l)
 		if strings.HasPrefix(l, "ERROR:") {
 			msg := strings.TrimSpace(strings.TrimPrefix(l, "ERROR:"))
+			if m := reToolReason.FindStringSubmatch(msg); m != nil { // the tool's own reason is already there
+				return m[2] + " (" + m[1] + ")"
+			}
 			if !strings.Contains(msg, "failed: exit status") {
 				return msg
 			}

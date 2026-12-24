@@ -74,9 +74,10 @@ func deepCheck(ctx context.Context, cfg *Config, plan *Plan, src *Probe, out str
 			res.Good = append(res.Good, "the length matches the original")
 		}
 	}
-	if fps := outFPS(o, nil); fps > 0 && o.Duration > 0 && frames > 0 {
-		if got := float64(frames) / fps; got < o.Duration-math.Max(2, o.Duration*0.01) {
-			res.Problems = append(res.Problems, fmt.Sprintf("the picture stops early: %s of frames in a file %s long", formatClock(got), formatClock(o.Duration)))
+	// (by the time of the last frame: frames ÷ frame rate goes wrong when a file is labelled at twice its real rate)
+	if o.Duration > 0 && frames > 0 {
+		if got, ok := pictureEnd(ctx, cfg.Ffprobe, out, o.Duration); ok && got < o.Duration-math.Max(2, o.Duration*0.01) {
+			res.Problems = append(res.Problems, fmt.Sprintf("the picture stops early: at %s in a file %s long", formatClock(got), formatClock(o.Duration)))
 		}
 	}
 	// 3. each sound track runs to the end
@@ -137,6 +138,25 @@ func decodeAll(ctx context.Context, ffmpeg, path string) (frames int, errs []str
 		errs = append(errs, "FFmpeg stopped: "+runErr.Error())
 	}
 	return frames, errs, nil
+}
+
+// pictureEnd is when the last frame of the picture is shown (read from the end
+// of the file; ok is false when it could not be read).
+func pictureEnd(ctx context.Context, ffprobe, path string, duration float64) (end float64, ok bool) {
+	for _, back := range []float64{30, duration} { // no frame near the end: look through the whole file
+		out, err := toolCommand(ctx, ffprobe, "-v", "error", "-read_intervals", strconv.FormatFloat(math.Max(0, duration-back), 'f', 0, 64)+"%",
+			"-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path).Output()
+		if err != nil && len(out) == 0 {
+			return 0, false
+		}
+		for _, t := range parseTimes(string(out)) {
+			end, ok = math.Max(end, t), true
+		}
+		if ok {
+			return end, true
+		}
+	}
+	return 0, false
 }
 
 type audioEnd struct {

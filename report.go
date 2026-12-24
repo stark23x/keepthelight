@@ -37,6 +37,7 @@ type reportRow struct {
 var fallbackMarks = []string{
 	"Trying again the normal way",
 	"Trying again with the processor decoding",
+	stallRetryWords,
 	"decoded on the processor (the faster ways did not pass",
 	"GPU decoding: not ",
 	"Remuxing it with them in order",

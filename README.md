@@ -334,7 +334,7 @@ Closing the window while a transcode runs asks first; stopping deletes the unfin
   with no marking; films are left alone. **Smooth motion** (the default) gives each half-picture its own frame
   (50/60 fps, the fluid look of the original broadcast); **Standard frame rate** keeps 25/30 fps; **Off** leaves it.
   The filter (bwdif) works in 10-bit, so it is safe for HDR. The window shows an **Interlaced** badge, and the log
-  says what was done. Command line: `-deinterlace smooth|standard|off`.
+  says what the check found and what was done. Command line: `-deinterlace smooth|standard|off`.
 - **Noise reduction** (under Video): Off / Light / Medium / Strong (fast, on the CPU) or High quality (on the GPU
   when the FFmpeg build and graphics driver allow it, through Vulkan or OpenCL; otherwise a slower CPU filter).
   Only filters that work in 10-bit are used, so HDR keeps its gradations; Dolby Vision is unaffected. Besides a
@@ -751,6 +751,14 @@ subtitles and container from the target to get a video bitrate, then:
 ## Limits
 - Black bars are cropped only at 576p and 480p, and never in Dolby Vision files. Resizing keeps the frame count, so
   it never changes the frame rate (deinterlacing with smooth motion doubles it on purpose).
+- Some broadcast recordings are labelled with twice their real frame rate ("50 fps" for 25 frames a second). Keep the
+  Light looks at the frames of files labelled 40 fps or more and tells the encoder the real rate, so a target size is
+  met. A gap in such a recording is filled by repeating a frame.
+- Copy-protected (encrypted) video cannot be converted. The queue says so as soon as such a file is checked.
+- An encode that nearly stops (a tiny fraction of normal speed for four minutes) is ended. If the graphics card was
+  decoding, the file is tried again with the processor decoding; otherwise it fails and the queue goes on. A pause does
+  not count.
+- Old XviD and DivX files are always decoded by the processor, which reads them quickly.
 - GPU decoding uses the GPU that runs the main display (Direct3D 11). The decoded frames are copied back to the
   CPU, which costs a little but keeps everything else exactly as without it. For Dolby Vision profile 5 it is used
   only when a check on the file shows the converted picture is the same as with the processor decoding (48 frames

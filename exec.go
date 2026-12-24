@@ -162,7 +162,8 @@ type runner struct {
 	ctx     context.Context
 	dry     bool
 	verbose bool
-	dir     string // working directory for child processes ("" = ours)
+	dir     string      // working directory for child processes ("" = ours)
+	stall   *stallGuard // watches the encodes for one that has nearly stopped (stall.go)
 }
 
 func (r *runner) show(line string) {
@@ -176,16 +177,32 @@ func (r *runner) run(name string, args ...string) error {
 	if r.dry {
 		return nil
 	}
+	guard := r.stall
+	if !encodesVideo(args) {
+		guard = nil
+	}
 	return withGPURetry(r.ctx, hwEncoderIn(args), func(stderr io.Writer) error {
-		cmd := toolCommand(r.ctx, name, args...)
-		cmd.Dir = r.dir
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = stderr
-		if err := cmd.Run(); err != nil {
-			return toolError(name, err)
-		}
-		return nil
+		return guard.watched(r.ctx, stderr, func(ctx context.Context, stderr io.Writer) error {
+			cmd := toolCommand(ctx, name, args...)
+			cmd.Dir = r.dir
+			cmd.Stdout = os.Stdout
+			cmd.Stderr = stderr
+			if err := cmd.Run(); err != nil {
+				return toolError(name, err)
+			}
+			return nil
+		})
 	}, os.Stderr)
+}
+
+// encodesVideo: the command converts a picture (rather than copying or packaging).
+func encodesVideo(args []string) bool {
+	for _, a := range args {
+		if a == "libx265" {
+			return true
+		}
+	}
+	return hwEncoderIn(args) != ""
 }
 
 // pipe runs `n1 a1... | n2 a2...`.

@@ -18,6 +18,23 @@ The version lives in one place, the `VERSION` file. To release:
 3. Run `go generate` (stamps the version into the exe's file properties).
 4. Run `build.cmd`.
 
+## 1.50.1 - 2026-12-24
+
+- **Broadcast recordings hit their target size.** Some are labelled with twice their real frame rate ("50 fps" for 25
+  frames a second), so the encoder planned for twice the frames and the file came out at about half the size asked
+  for. Keep the Light now looks at the frames and tells the encoder the real rate.
+- **The thorough check no longer says "the picture stops early" about those files.** It now goes by the time of the
+  last frame.
+- **Copy-protected video is spotted first.** A file whose picture is encrypted is marked as a problem when the queue
+  checks it, with a plain message, instead of being copied and then failing.
+- **An encode that has nearly stopped is ended.** After four minutes at a tiny fraction of normal speed it is stopped
+  and tried again with GPU decoding off. If it crawls again, the file fails and the queue goes on. Pauses do not count.
+- **Old XviD and DivX files are always decoded by the processor,** which reads them quickly. One had crawled with GPU
+  decoding on.
+- **The log says what the interlace check found,** also when nothing had to be done.
+- **The graphics driver is only blamed for real crashes.** When FFmpeg refuses a file, the message now gives FFmpeg's
+  own reason.
+
 ## 1.50.0 - 2026-12-09
 
 - **Look a show up on TVDB instead of TMDB.** With a TVDB key in ⚙ Settings, every episode in the queue has a

@@ -240,6 +240,7 @@ func prepareSample(ctx context.Context, cfg *Config) error {
 	if err != nil {
 		return err
 	}
+	p.fixFrameRate(ctx, cfg.Ffprobe, cfg.Input)
 	start := sampleStart(cfg.SampleStart, p.Duration, cfg.SampleSecs)
 	if cfg.TargetBytes > 0 {
 		pc := *cfg

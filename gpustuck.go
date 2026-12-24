@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -98,6 +100,7 @@ type gpuWatch struct {
 	mu   sync.Mutex
 	tail string // the end of the last write, in case a sign is split between writes
 	seen bool
+	last string // the last few lines' worth of output, for the reason of a failure
 }
 
 func (g *gpuWatch) Write(p []byte) (int, error) {
@@ -110,6 +113,9 @@ func (g *gpuWatch) Write(p []byte) (int, error) {
 		s = s[len(s)-64:]
 	}
 	g.tail = s
+	if g.last += string(p); len(g.last) > 8192 {
+		g.last = g.last[len(g.last)-4096:]
+	}
 	g.mu.Unlock()
 	return g.w.Write(p)
 }
@@ -118,6 +124,53 @@ func (g *gpuWatch) stuck() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.seen
+}
+
+// reason is FFmpeg's own explanation of a failure: its last telling line.
+func (g *gpuWatch) reason() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return failureReason(g.last)
+}
+
+// FFmpeg's closing lines say that something failed, not what.
+var emptyReasons = []string{"error opening output file", "conversion failed", "error sending frames", "error while filtering",
+	"terminating thread", "task finished with error", "nothing was written", "error while opening encoder", "last message repeated",
+	"exiting normally", "press [q]", "frame=", "size=", "video:", "stream #", "stream mapping", "metadata:", "duration"}
+
+var reLogPrefix = regexp.MustCompile(`^\[[^\]]*(@ 0x[0-9a-fA-F]+|#[^\]]*)[^\]]*\]\s*`)
+
+func failureReason(out string) string {
+	ls := strings.FieldsFunc(out, func(r rune) bool { return r == '\n' || r == '\r' })
+	for i := len(ls) - 1; i >= 0 && i >= len(ls)-15; i-- {
+		if strings.HasPrefix(ls[i], "  ") { // a line of the file's description
+			continue
+		}
+		l := strings.TrimSpace(ls[i])
+		for reLogPrefix.MatchString(l) {
+			l = reLogPrefix.ReplaceAllString(l, "")
+		}
+		low, empty := strings.ToLower(l), l == ""
+		for _, e := range emptyReasons {
+			empty = empty || strings.HasPrefix(low, e)
+		}
+		if !empty {
+			return strings.TrimSuffix(l, ".")
+		}
+	}
+	return ""
+}
+
+// withReason adds FFmpeg's own explanation to a failed step's error.
+func (g *gpuWatch) withReason(err error) error {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		return err
+	}
+	if r := g.reason(); r != "" {
+		return fmt.Errorf("%w: %s", err, r)
+	}
+	return err
 }
 
 // withGPURetry runs one tool step. If it used a hardware encoder and failed
@@ -129,7 +182,10 @@ func withGPURetry(ctx context.Context, codec string, step func(stderr io.Writer)
 	if err != nil && codec != "" && ctx.Err() == nil && !w.stuck() && crashed(err) {
 		return &hwCrashError{codec: codec, err: err}
 	}
-	if err == nil || codec == "" || !w.stuck() || ctx.Err() != nil {
+	if err != nil && ctx.Err() == nil && (codec == "" || !w.stuck()) {
+		return w.withReason(err)
+	}
+	if err == nil || ctx.Err() != nil {
 		return err
 	}
 	fmt.Printf("\nThe graphics card did not answer. Waiting %s, then trying once more.\n", gpuWaitWords())
@@ -143,6 +199,8 @@ func withGPURetry(ctx context.Context, codec string, step func(stderr io.Writer)
 		return &gpuStuckError{codec: codec}
 	} else if err != nil && ctx.Err() == nil && crashed(err) {
 		return &hwCrashError{codec: codec, err: err}
+	} else if err != nil && ctx.Err() == nil {
+		return w.withReason(err)
 	}
 	return err
 }
@@ -198,12 +256,21 @@ func (e *hwCrashError) Error() string {
 func (e *hwCrashError) Unwrap() error { return e.err }
 
 // crashed: the tool did not exit by itself but was ended by a crash
-// (Windows reports one as a code from 0xC0000000 up; elsewhere, a signal).
+// (Windows reports one as a code from 0xC0000000 to 0xC0FFFFFF; elsewhere, a
+// signal). FFmpeg's own error codes are negative numbers, so they look large
+// too: 0xffffffea is -22, "Invalid argument", and no crash.
 func crashed(err error) bool {
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) {
 		return false
 	}
 	c := ee.ExitCode()
-	return c == -1 || uint32(c) >= 0xC0000000
+	return crashCode(c)
+}
+
+func crashCode(c int) bool {
+	if c == -1 {
+		return runtime.GOOS != "windows" // ended by a signal
+	}
+	return uint32(c)>>24 == 0xC0
 }

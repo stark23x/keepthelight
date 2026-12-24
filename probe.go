@@ -32,8 +32,9 @@ type Probe struct {
 	TotalBps                          float64 // the whole file's bitrate (bits/s)
 	Primaries, Transfer, Space, Range string
 	AvgFPS, RFPS                      string
-	FieldOrder                        string // what the file says: progressive, tt, bb, tb, bt (often wrong in old material)
-	Converted                         string // Keep the Light's "already converted" tag, if the file has one
+	LabelFPS                          float64 // the file is labelled at twice its real frame rate: what the label says (AvgFPS is the real one; see readable.go)
+	FieldOrder                        string  // what the file says: progressive, tt, bb, tb, bt (often wrong in old material)
+	Converted                         string  // Keep the Light's "already converted" tag, if the file has one
 	Mastering                         *MasteringDisplay
 	CLL                               *ContentLight
 	DV                                *DoviConfig
@@ -82,6 +83,7 @@ func orUnknown(s string) string {
 type ffprobeOut struct {
 	Streams []struct {
 		CodecName     string            `json:"codec_name"`
+		CodecTag      string            `json:"codec_tag_string"`
 		Width         int               `json:"width"`
 		Height        int               `json:"height"`
 		PixFmt        string            `json:"pix_fmt"`
@@ -128,6 +130,9 @@ func parseProbe(data []byte) (*Probe, error) {
 		return nil, fmt.Errorf("no video stream found")
 	}
 	s := j.Streams[0]
+	if err := unreadable(s.CodecName, s.CodecTag, len(j.Frames) > 0); err != nil {
+		return nil, err
+	}
 	p := &Probe{
 		Codec: s.CodecName, PixFmt: s.PixFmt, Width: s.Width, Height: s.Height,
 		Primaries: unk(s.ColorPrim), Transfer: unk(s.ColorTransfer), Space: unk(s.ColorSpace), Range: unk(s.ColorRange),

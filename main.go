@@ -574,6 +574,12 @@ func transcode(ctx context.Context, cfg *Config) (retErr error) {
 			removeTemp(f)
 		}
 	}()
+	if cfg.WorkLocal != "" && cfg.SampleSecs == 0 { // before a long copy: can the picture be read at all?
+		var no *unreadableVideo
+		if _, err := probeFile(ctx, ffprobe, cfg.Input); errors.As(err, &no) {
+			return err
+		}
+	}
 	if cfg.SampleSecs > 0 {
 		if err := prepareSample(ctx, cfg); err != nil {
 			return err
@@ -605,6 +611,11 @@ func transcode(ctx context.Context, cfg *Config) (retErr error) {
 		return err
 	}
 	fmt.Println("Source:", p.Summary())
+	if !cfg.CopyVideo {
+		if label := p.fixFrameRate(ctx, ffprobe, cfg.Input); label > 0 {
+			fmt.Printf("Frame rate: labelled %s fps, but the picture has %s frames a second, so that is what the encoder is told\n", rateText(label), rateText(outFPS(p, nil)))
+		}
+	}
 	plan, err := makePlan(cfg, p)
 	if err != nil {
 		return err
@@ -620,6 +631,10 @@ func transcode(ctx context.Context, cfg *Config) (retErr error) {
 			}
 		case d.Interlaced:
 			fmt.Printf("Interlaced video found (%d of %d frames checked, %s); not deinterlaced\n", d.Combed, d.Frames, d.orderName())
+		case d.Checked:
+			fmt.Println(progressiveText(d))
+		case worthChecking(p.Height, p.FieldOrder):
+			fmt.Println("Interlace check: could not tell, so the picture is not deinterlaced (choose a 30-second test to look at it)")
 		}
 	}
 	if cfg.Crop && !cfg.CopyVideo && !cfg.DryRun { // 576p / 480p: cut black bars (looked for in the whole film, even for a test)
@@ -713,6 +728,8 @@ func transcode(ctx context.Context, cfg *Config) (retErr error) {
 	}
 	if cfg.HWDecode && !cfg.CopyVideo && cfg.gpu == nil && !plan.Reshape {
 		switch {
+		case oldMPEG4(p.Codec):
+			fmt.Println(oldMPEG4Note)
 		case cfg.DryRun:
 			cfg.hwaccel = hwaccelArgs()
 		default:
@@ -795,6 +812,7 @@ func transcode(ctx context.Context, cfg *Config) (retErr error) {
 		dovi, _ := findTool("dovi_tool", cfg.DoviTool)
 		p5Static(r, cfg, dovi, tmp)
 	}
+	r.stall = &stallGuard{fps: outFPS(p, plan), duration: p.Duration, limit: stallLimit(cfg)}
 	encode := func() error {
 		if plan.UseDV {
 			return runDV(r, cfg, p, plan, tmp)
@@ -803,6 +821,14 @@ func transcode(ctx context.Context, cfg *Config) (retErr error) {
 	}
 	err = encode()
 	var notGPU notGPUError
+	var stalled *stallError
+	if errors.As(err, &stalled) && ctx.Err() == nil && !plan.Reshape && (cfg.gpu != nil || cfg.hwaccel != nil) {
+		// the graphics card was decoding: once more with the processor doing that
+		fmt.Printf("\nWARNING: %v. %s (the processor decodes).\n", err, stallRetryWords)
+		cfg.gpu, cfg.hwaccel = nil, nil
+		_ = os.Remove(cfg.Output)
+		err = encode()
+	}
 	if err != nil && cfg.gpu != nil && ctx.Err() == nil && !cfg.DryRun && !errors.As(err, &notGPU) {
 		// The full-GPU path passed its quick check but failed on the real file:
 		// try again at once the normal way (frames through the CPU), instead of failing.

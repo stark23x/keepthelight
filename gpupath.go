@@ -125,6 +125,9 @@ func chooseGPUPath(ctx context.Context, cfg *Config, p *Probe, plan *Plan) (*gpu
 	if plan != nil && plan.Reshape {
 		return nil, "Full-GPU path: not used, because the profile 5 colour conversion has its own way onto the graphics card"
 	}
+	if p != nil && oldMPEG4(p.Codec) {
+		return nil, "" // decoded by the processor (the line about that follows)
+	}
 	if cfg.Denoise != "" {
 		return nil, "Full-GPU path: not used, because noise reduction runs on the CPU (decoding on the GPU still applies if it is on)"
 	}
@@ -141,7 +144,11 @@ func chooseGPUPath(ctx context.Context, cfg *Config, p *Probe, plan *Plan) (*gpu
 	}
 	enc := map[string]string{"nvenc": "hevc_nvenc", "qsv": "hevc_qsv"}[cfg.Codec]
 	args := append([]string{"-hide_banner", "-nostdin", "-v", "error"}, g.Input...)
-	args = append(args, "-i", cfg.Input, "-map", "0:v:0", "-frames:v", "5", "-vf", g.filter(plan),
+	vf := g.filter(plan)
+	if f := plan.rateFilter(p); f != "" {
+		vf += "," + f
+	}
+	args = append(args, "-i", cfg.Input, "-map", "0:v:0", "-frames:v", "5", "-vf", vf,
 		"-c:v", enc, "-profile:v", "main10")
 	args = append(args, gpuTestColour(p, plan)...) // the real job's colour options: they change what the filters must do
 	args = append(args, "-f", "null", "-")

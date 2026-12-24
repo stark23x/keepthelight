@@ -299,6 +299,9 @@ func buildVideoArgs(cfg *Config, p *Probe, plan *Plan, hdr10plusJSON string) ([]
 	if cfg.gpu != nil && (cfg.Codec == "nvenc" || cfg.Codec == "qsv") {
 		filters = []string{cfg.gpu.filter(plan)} // resize and 10-bit on the graphics card
 	}
+	if f := plan.rateFilter(p); f != "" { // labelled at twice its real frame rate: the encoder is told the real one
+		filters = append(filters, f)
+	}
 	if len(filters) > 0 {
 		args = append(args, "-vf", strings.Join(filters, ","))
 	}

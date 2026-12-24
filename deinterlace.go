@@ -179,6 +179,14 @@ func outFPS(p *Probe, plan *Plan) float64 {
 	return fps
 }
 
+// progressiveText says that the picture was looked at and is not interlaced.
+func progressiveText(d *interlaceInfo) string {
+	if float64(d.Combed) >= 0.3*float64(d.Frames) { // striped, but not the way interlaced video is
+		return fmt.Sprintf("Interlace check: %d of %d frames have fine stripes, but not in the steady pattern of interlaced video, so the picture is not deinterlaced", d.Combed, d.Frames)
+	}
+	return fmt.Sprintf("Interlace check: the picture is progressive (only %d of %d frames looked striped), so it is not deinterlaced", d.Combed, d.Frames)
+}
+
 // deintText describes it for the log and the window.
 func deintText(plan *Plan, fps float64) string {
 	if plan.Deint == "" {

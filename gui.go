@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -1526,8 +1527,13 @@ func (g *guiServer) probe(ctx context.Context, s settings) map[string]any {
 	defer cancel()
 	p, err := probeFile(ctx, ffprobe, s.Input)
 	if err != nil {
+		var no *unreadableVideo
+		if errors.As(err, &no) {
+			return failResult(no.Error())
+		}
 		return failResult("Could not read this file as video: " + err.Error())
 	}
+	p.fixFrameRate(ctx, ffprobe, s.Input)
 	resp := map[string]any{
 		"ok": true, "summary": p.Summary(), "kind": p.Kind(), "codec": p.Codec, "width": p.Width, "height": p.Height,
 		"pixFmt": p.PixFmt, "duration": p.Duration, "hdr10plus": p.HDR10Plus, "hasMastering": p.Mastering != nil,

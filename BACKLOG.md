@@ -6,38 +6,7 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-- **Old XviD/DivX files decode on the processor** (requested 14 December 2026). An XviD AVI with "packed B-frames"
-  (`Forensic Files - S06E30 - Shopping Spree.avi`, mpeg4 ASP 528×396, NVENC on the laptop) crawled at about 1% of
-  normal speed with GPU decoding on and light noise reduction, so the time left showed thousands of minutes; the other
-  files in the queue ran normally, so the card was fine. Fix: for MPEG-4 Part 2 (XviD/DivX) sources, decode on the
-  processor automatically (and unpack packed B-frames with `mpeg4_unpack_bframes`), with a plain log line saying why.
-  The owner re-ran the file with GPU decoding off and it worked (24 December 2026). Why is not certain: D3D11 has no
-  XviD decoder as far as we know, so FFmpeg may have been falling back to the processor anyway. Check that when building.
-- **Catch an encode that has nearly stopped** (same request). If a file runs at a tiny fraction of normal speed for a
-  few minutes, stop it and try again with GPU decoding off, instead of leaving it running for days; say so in the log
-  and the queue.
-- **Broadcast recordings labelled at their field rate** (requested 19 December 2026). A 1080i UK broadcast recording
-  (`Unacceptable.S02E01.1080p.H265.mkv`, really H.264, field-coded, "50 fps, 1k tbn", top field first; NVENC target
-  1 GB on the laptop) holds 25 frames a second but is labelled 50. Two effects:
-  - the thorough check said "the picture stops early: 0:22:12 of frames in a file 0:44:24 long" (frames ÷ 50); the
-    owner checked the file plays in step to the end, so it was a false alarm. Fix: measure by the last frame's time,
-    not frames ÷ the labelled rate (`deepcheck.go`, `outFPS`);
-  - NVENC planned its bitrate for 50 frames a second and got 25, so the video came out at about 1.5 Mbps instead of
-    2.8 (598 MB for a 1 GB target, "41.6% under"). Fix: spot a frame rate that is twice the real one (packets vs
-    frames, or avg vs r_frame_rate) and give the encoder the real rate, so size targets are met.
-- **Say what the interlace check found** (same request). The log said nothing about interlacing for that file,
-  though it is labelled interlaced: the check ran and judged it not interlaced (or could not tell), silently. Log
-  one line either way ("checked: looks progressive (N of M frames combed)" / "could not check").
-- **Spot video that cannot be read, before starting** (requested 22 December 2026). `The Mick.S01E05.1080p.H265.mkv`
-  has an encrypted (copy-protected) picture: the video track is `encv` ("Video: none (encv / 0x76636E65), none"), so
-  FFmpeg has no decoder for it. Keep the Light copied all 741 MB to the PC and started the encode before failing. Fix:
-  when a file is checked (added to the queue) and again before any copy, a video track with no known codec is marked as
-  a problem. For `encv` say "The picture in this file is encrypted (copy-protected), so it can't be converted"; for
-  others, that FFmpeg does not know the format. Never offer to unlock it.
-- **Do not blame the graphics driver when FFmpeg refuses a file** (same request). Exit status 0xffffffea is -22
-  ("Invalid argument"), an ordinary FFmpeg error, but the log said "FFmpeg crashed while encoding with NVENC ... usually
-  the graphics driver". Fix: `crashed()` / `hwCrashError` (`gpustuck.go`) only for real crash codes (such as
-  0xC0000005), not small negative FFmpeg codes; otherwise show FFmpeg's own reason.
+Nothing at the moment.
 
 ## Ideas raised, not yet requested
 
@@ -45,6 +14,7 @@ None at the moment.
 
 ## Done
 
+- 1.50.1: XviD/DivX (MPEG-4 Part 2) always decoded by the processor, on the full-GPU path too (Direct3D 11 has no decoder for it, so why one file crawled is still not known; no `mpeg4_unpack_bframes`: FFmpeg's decoder gave the same 498 frames with and without it); an encode under a tiny fraction of normal speed for 4 minutes is ended and tried again with GPU decoding off, else it fails (`stall.go`); a frame rate labelled at twice the real one is corrected for the encoder (`fixFrameRate`, `rateFilter`); the thorough check goes by the last frame's time; the log says what the interlace check found; encrypted (`encv`) or unknown video is a problem when checked and before any copy (`unreadable`); only 0xC0…… exit codes count as a crash, and FFmpeg's own reason is shown.
 - 1.50.0: TVDB as the lookup agent, chosen per show: a TMDB | TVDB switch on every queued episode and in the "Which one?" window, remembered per show (`tvAgents`); a show on TVDB gets its name, year, poster, episode titles and numbers (aired order), dates, descriptions and NFO from TVDB (`tvdbDetails`, `fileTVDB`); the Plex names tab follows. Episode file names never carried an ID tag (only films have `{tmdb-…}`), so there was none to swap.
 - 1.49.0: TVDB with the owner's own key and subscriber PIN (Credential Manager, Check in ⚙ Settings): TMDB, TVDB (aired order) and TVmaze numberings compared side by side on the Plex names tab and chosen per show and season (`tvdb.go`, `compareAll`, `altFill`); TVDB asked before TVmaze when TMDB lacks an episode; credited in About. Fix: a season TMDB lacks no longer stops the TVmaze / TVDB fill.
 - 1.48.0: sound sync check (`avsync.go`: each kept track's start against the picture compared with the original, more than 45 ms reported; an added compatible track cross-correlated with its kept source at three points, more than 10 ms reported); "Same tracks for this show" / "Same tracks for all" on queued episodes (items carry `showKey` / `show`).

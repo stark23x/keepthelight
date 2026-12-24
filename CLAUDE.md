@@ -98,7 +98,11 @@ which is not in the repository.
   - `gpupath.go` – the full-GPU path and the encoder check.
   - `nfo.go` – the NFO file for Plex beside a new file (from the TMDB / TVmaze lookup; written by the window after the
     finished file is in place, only with the "nfoFiles" setting).
-  - `gpustuck.go` – a graphics card that stops answering (retry, then pause the queue) or crashes (a plain message).
+  - `gpustuck.go` – a graphics card that stops answering (retry, then pause the queue) or crashes (a plain message; only
+    0xC0…… codes are crashes, FFmpeg's own errors are negative numbers), and FFmpeg's own reason for a failure.
+  - `stall.go` – an encode that has nearly stopped: ended, then once more with the processor decoding.
+  - `readable.go` – what is wrong with a source before it starts: an encrypted or unknown picture (never offer to unlock
+    one), old XviD/DivX (always decoded by the processor), a frame rate labelled at twice the real one.
   - `dialogs_windows.go`, `dialoghelper*.go` – the Browse windows: each opens in a helper process (`-dialog-helper`)
     so a crashing File Explorer add-on cannot take the window down (ExplorerPatcher did, 28 November 2026); one at a
     time; in-process fallback on one dedicated STA thread.
