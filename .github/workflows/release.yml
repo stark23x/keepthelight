@@ -8,6 +8,8 @@
 # the files without a release. A push that changes only this file rebuilds the
 # current VERSION (for example after a failed run), replacing the files of a
 # draft release; a release already published is never changed.
+# (After a failed run, a fix that touches neither file does not start a new run:
+# change this file too, as was done for 1.50.1.)
 name: release
 
 on:
