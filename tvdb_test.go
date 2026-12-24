@@ -433,7 +433,7 @@ func TestTVDBNumbering(t *testing.T) {
 		paths = append(paths, p)
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	_ = g.setTMDBKey("k3y")
 	// without a key TVDB cannot be chosen
 	if r := g.renNumbering("x|5", "tvdb"); r["ok"] == true {

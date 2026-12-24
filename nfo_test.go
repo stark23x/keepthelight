@@ -90,7 +90,7 @@ func TestQueueWritesNFO(t *testing.T) {
 	_ = os.WriteFile(in, []byte("video"), 0o644)
 	for _, on := range []bool{false, true} {
 		g := newGUIServer()
-		g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+		g.prefsPath = tempPrefs(t)
 		if on {
 			_ = g.savePref("nfoFiles", json.RawMessage("true"))
 		}

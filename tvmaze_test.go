@@ -137,7 +137,7 @@ func TestTVmazeNumbering(t *testing.T) {
 		paths = append(paths, p)
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	_ = g.setTMDBKey("k3y")
 	g.renAddPaths(paths)
 	var sug []numberingSuggestion
@@ -235,7 +235,7 @@ func TestTVmazeFallback(t *testing.T) {
 	}
 	// the search offers TVmaze's shows (marked), and they can be filled in from
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	_ = g.setTMDBKey("k3y")
 	r := g.tmdbCall(context.Background(), "tmdbSearch", []byte(`{"kind":"tv","query":"Obscure Show"}`))
 	res, _ := r["results"].([]tmdbResult)

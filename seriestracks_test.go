@@ -33,7 +33,7 @@ func TestSeriesTrackNames(t *testing.T) {
 	ep1, ep2, ep3 := mk("The Office S01E01.mkv", 2), mk("The Office S01E02.mkv", 2), mk("The Office S01E03.mkv", 1)
 	other := mk("Other Show S01E01.mkv", 2)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	ids, errs := g.queueAdd([]json.RawMessage{
 		itemSettings(ep1, filepath.Join(dir, "o1.mkv")),
 		itemWith(ep2, filepath.Join(dir, "o2.mkv"), map[string]any{"meta": map[string]any{"tags": map[string]string{"title": "Diversity Day"}}}),

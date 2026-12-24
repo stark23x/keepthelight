@@ -93,7 +93,7 @@ func TestEncryptedInQueue(t *testing.T) {
 	in := filepath.Join(dir, "Mick.mkv")
 	_ = os.WriteFile(in, []byte("video"), 0o644)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(dir, "settings.json")
+	g.prefsPath = tempPrefs(t)
 	if _, errs := g.queueAdd([]json.RawMessage{itemSettings(in, filepath.Join(dir, "out.mkv"))}); len(errs) > 0 {
 		t.Fatal(errs)
 	}

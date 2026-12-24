@@ -229,7 +229,7 @@ func TestTVDBSearchShows(t *testing.T) {
 	}
 	// the window's search
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	if r := g.tmdbCall(context.Background(), "tmdbSearch", []byte(`{"kind":"tv","query":"The Office","source":"tvdb"}`)); r["ok"] == true {
 		t.Error("searched TVDB without a key")
@@ -615,7 +615,7 @@ func TestPlexNamesTabFollowsAgent(t *testing.T) {
 		paths = append(paths, p)
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	_ = g.setTMDBKey("k3y")
 	_ = g.setTVDB("key1", "1234")
 	key := seriesKey(paths[0])

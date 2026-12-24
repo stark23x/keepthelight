@@ -74,7 +74,7 @@ func TestTestRunsAlone(t *testing.T) {
 	fakeTools(t)
 	dir := t.TempDir()
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	waiting, film := filepath.Join(dir, "waiting.mkv"), filepath.Join(dir, "film.mkv")
 	for _, p := range []string{waiting, film} {
 		_ = os.WriteFile(p, []byte("x"), 0o644)

@@ -199,7 +199,7 @@ func TestQueueClearAllAndCopyTracks(t *testing.T) {
 	}
 	e1f, e2f, odd := mk("Show S01E01.mkv", 2), mk("Show S01E02.mkv", 2), mk("Other.mkv", 1)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	ids, errs := g.queueAdd([]json.RawMessage{
 		itemWith(e1f, filepath.Join(dir, "o1.mkv"), map[string]any{"audioTracks": []map[string]any{{"n": 2}}, "audioDefault": 2, "subTracks": []any{}}),
 		itemSettings(e2f, filepath.Join(dir, "o2.mkv")), itemSettings(odd, filepath.Join(dir, "o3.mkv"))})
@@ -236,7 +236,7 @@ func TestQueueTMDB(t *testing.T) {
 		_ = os.WriteFile(p, []byte("x"), 0o644)
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	if r := g.queueTMDB(nil); r["ok"] != false {
 		t.Error("no key accepted")
 	}

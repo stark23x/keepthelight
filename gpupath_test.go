@@ -79,7 +79,7 @@ func TestSpaceSaved(t *testing.T) {
 	}
 	fakeTools(t) // its ffmpeg writes "done\n" (5 bytes) as the result
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	dir := t.TempDir()
 	var raws []json.RawMessage
 	for _, n := range []string{"a", "b"} {

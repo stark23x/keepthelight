@@ -59,7 +59,7 @@ func TestSoundOncePerRun(t *testing.T) {
 	fakeTools(t)
 	played := recordSounds(t)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 
 	runToEnd(t, g, "one", "two", "three") // a queue: one sound, after the last file
 	waitSounds(t, played, 1)

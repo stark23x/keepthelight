@@ -38,7 +38,7 @@ func TestPauseAndStopAfter(t *testing.T) {
 		raws = append(raws, itemSettings(p, filepath.Join(dir, n+"_KTL.mkv")))
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	if _, errs := g.queueAdd(raws); len(errs) > 0 {
 		t.Fatal(errs)
 	}

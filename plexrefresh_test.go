@@ -64,7 +64,7 @@ func TestQueueRefreshesPlex(t *testing.T) {
 	}))
 	defer srv.Close()
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	if err := g.setPlexServer(srv.URL, "tok"); err != nil {
 		t.Fatal(err)
 	}

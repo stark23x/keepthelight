@@ -31,7 +31,7 @@ func TestApplyKeepsOwnChangesAndNamesAfterProfile(t *testing.T) {
 	fakeTools(t)
 	dir := t.TempDir()
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	a, b := filepath.Join(dir, "a.mkv"), filepath.Join(dir, "b.mkv")
 	for _, p := range []string{a, b} {
 		_ = os.WriteFile(p, []byte("x"), 0o644)
@@ -64,7 +64,7 @@ func TestEditQueuedFile(t *testing.T) {
 	fakeTools(t)
 	dir := t.TempDir()
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	var raws []json.RawMessage
 	for _, n := range []string{"first", "second"} {
 		p := filepath.Join(dir, n+".mkv")

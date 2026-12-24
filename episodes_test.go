@@ -133,7 +133,7 @@ func TestDoubleEpisodeRenumbering(t *testing.T) {
 	}
 	_ = os.WriteFile(filepath.Join(dir, "Laverne & Shirley S05E10.en.srt"), []byte("1\n00:00:01,000 --> 00:00:02,000\nHi\n"), 0o644)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	_ = g.setTMDBKey("k3y")
 	g.renAddPaths(paths)
 	var sug []doubleSuggestion

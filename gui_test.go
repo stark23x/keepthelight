@@ -171,7 +171,7 @@ func TestAboutInPage(t *testing.T) {
 
 func TestSavedTmpDirMissing(t *testing.T) {
 	g := newGUIServer("")
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	existing := t.TempDir()
 	callJSON(t, g, "setPref", map[string]any{"name": "tmpDir", "value": existing})
 	if m := callJSON(t, g, "prefs", nil); m["tmpDirMissing"] != nil || m["prefs"].(map[string]any)["tmpDir"] != existing {
@@ -192,7 +192,7 @@ func TestSavedTmpDirMissing(t *testing.T) {
 // silently lost every profile save from about the 12th).
 func TestManyProfilesKept(t *testing.T) {
 	g := newGUIServer("")
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	settings := map[string]any{"mode": "encode", "codec": "nvenc", "preset": "faster", "scale": "1080", "crop": false, "denoise": "light",
 		"deinterlace": "", "animation": true, "dv": "auto", "quality": "size", "qualityTarget": 95, "crf": 18, "bitrate": "20M",
 		"targetSize": "350M", "retries": 2, "audio": "copy", "audioBitrate": "", "audioChannels": "5.1", "audioLang": "eng,jpn",

@@ -57,7 +57,7 @@ func TestKeepAwakeDuringRun(t *testing.T) {
 		raws = append(raws, itemSettings(p, filepath.Join(dir, n+"_KTL.mkv")))
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	g.keepAwake, g.keepScreen = true, true
 	if _, errs := g.queueAdd(raws); len(errs) > 0 {
 		t.Fatal(errs)
@@ -117,7 +117,7 @@ func TestKeepAwakeOff(t *testing.T) {
 	var fa fakeAwake
 	fa.install(t)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	g.call(context.Background(), "keepawake", nil, []byte(`{"on":false,"screen":true}`))
 	g.mu.Lock()
 	g.q.running = true
@@ -145,7 +145,7 @@ func TestKeepAwakeOff(t *testing.T) {
 	}
 	// a first start: kept awake; the screen only on PCs with Modern Standby (none here)
 	g3 := newGUIServer()
-	g3.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g3.prefsPath = tempPrefs(t)
 	g3.restoreQueue()
 	if !g3.keepAwake || g3.keepScreen != modernStandby() {
 		t.Errorf("first start: awake %v, screen %v", g3.keepAwake, g3.keepScreen)

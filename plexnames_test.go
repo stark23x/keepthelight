@@ -44,7 +44,7 @@ func TestPlexReviewAndApply(t *testing.T) {
 	a, b, c := mk("the.office.s01e01.mkv"), mk("the.office.s01e02.mkv"), mk("heat.mkv")
 	_ = os.WriteFile(filepath.Join(dir, "Heat (1995).1080p.HEVC.{tmdb-949}.mkv"), []byte("there already"), 0o644)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	ids, errs := g.queueAdd([]json.RawMessage{itemSettings(a, filepath.Join(dir, "the.office.s01e01_KTL.mkv")),
 		itemSettings(b, filepath.Join(dir, "the.office.s01e02_KTL.mkv")), itemSettings(c, filepath.Join(dir, "heat_KTL.mkv"))})
 	if len(errs) > 0 {

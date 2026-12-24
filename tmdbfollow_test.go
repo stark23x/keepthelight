@@ -28,7 +28,7 @@ func TestTMDBMatchOneTheRestFollow(t *testing.T) {
 		files = append(files, p)
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	_ = g.setTMDBKey("k3y")
 	var raws []json.RawMessage
 	for i, f := range files {
@@ -152,7 +152,7 @@ func TestTMDBWhichOne(t *testing.T) {
 		raws = append(raws, itemSettings(p, filepath.Join(dir, "o"+itoa(i)+"_KTL.mkv")))
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	_ = g.setTMDBKey("k3y")
 	ids, _ := g.queueAdd(raws)
 	g.queueTMDB(nil)

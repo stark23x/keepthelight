@@ -92,7 +92,7 @@ func TestQueueRunsBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	out := func(p string) string { return strings.TrimSuffix(p, ".mkv") + "_hdr.mkv" }
 	ids, errs := g.queueAdd([]json.RawMessage{itemSettings(a, out(a)), itemSettings(b, out(b)), itemSettings(c, out(c))})
 	if len(ids) != 3 || len(errs) != 0 {
@@ -196,7 +196,7 @@ func TestQueueApplySettings(t *testing.T) {
 	p := filepath.Join(dir, "film.mkv")
 	_ = os.WriteFile(p, []byte("x"), 0o644)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	g.queueAdd([]json.RawMessage{itemSettings(p, filepath.Join(dir, "film_hdr.mkv"))})
 	tmpl, _ := json.Marshal(map[string]any{"input": "other.mkv", "output": "x.mp4", "codec": "nvenc", "crf": 20,
 		"preset": "slow", "mode": "encode", "quality": "crf", "audio": "aac", "dv": "auto"})
@@ -290,7 +290,7 @@ func TestAfterQueueCountdown(t *testing.T) {
 func TestQueueTotalFollowsChanges(t *testing.T) {
 	dir := t.TempDir()
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	g.q.running, g.q.total = true, 2 // a run in progress
 	p := filepath.Join(dir, "late.mkv")
 	_ = os.WriteFile(p, []byte("x"), 0o644)
@@ -330,7 +330,7 @@ func TestClosingDuringQueue(t *testing.T) {
 		raws = append(raws, itemSettings(p, filepath.Join(dir, n+"_hdr.mkv")))
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	g.queueAdd(raws)
 	waitFor(t, "check", func() bool { return !strings.Contains(strings.Join(statuses(g), " "), stChecking) })
 	if err := g.startQueue(); err != nil {
@@ -358,7 +358,7 @@ func TestBatchOutputFolder(t *testing.T) {
 	p := filepath.Join(src, "film.mkv")
 	_ = os.WriteFile(p, []byte("x"), 0o644)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	// an output folder that does not exist is refused when adding
 	if _, errs := g.queueAdd([]json.RawMessage{itemSettings(p, filepath.Join(src, "gone", "film_hdr.mkv"))}); len(errs) != 1 ||
 		!strings.Contains(errs[0], "output folder does not exist") {
@@ -409,7 +409,7 @@ awk '{print $19}' /proc/$$/stat > "$last"
 	in := filepath.Join(dir, "film.mkv")
 	_ = os.WriteFile(in, []byte("x"), 0o644)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	callJSON(t, g, "priority", map[string]any{"low": true})
 	g.queueAdd([]json.RawMessage{itemSettings(in, filepath.Join(dir, "film_hdr.mkv"))})
 	waitFor(t, "check", func() bool { return !strings.Contains(strings.Join(statuses(g), " "), stChecking) })
@@ -440,7 +440,7 @@ func TestQueueMoveToTopAndBottom(t *testing.T) {
 		raws = append(raws, itemSettings(p, filepath.Join(dir, n+"_KTL.mkv")))
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	ids, _ := g.queueAdd(raws)
 	order := func() string {
 		g.mu.Lock()
@@ -485,7 +485,7 @@ func TestQueuePausesWhenGPUStuck(t *testing.T) {
 	}
 	a, stuck, c := mk("a.mkv"), mk("gpustuck.mkv"), mk("c.mkv")
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	out := func(p string) string { return strings.TrimSuffix(p, ".mkv") + "_KTL.mkv" }
 	nv := func(in string) json.RawMessage {
 		var m map[string]any
@@ -530,7 +530,7 @@ func TestQueueShowKey(t *testing.T) {
 		raws = append(raws, itemSettings(p, strings.TrimSuffix(p, ".mkv")+"_KTL.mkv"))
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	if ids, errs := g.queueAdd(raws); len(ids) != 3 || len(errs) != 0 {
 		t.Fatalf("add: %v %v", ids, errs)
 	}

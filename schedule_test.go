@@ -27,7 +27,7 @@ func TestCrossed(t *testing.T) {
 func TestScheduleStartsAndPauses(t *testing.T) {
 	fakeTools(t)
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	now := time.Date(2026, 11, 5, 0, 59, 50, 0, time.Local)
 	g.now = func() time.Time { return now }
 	if err := g.setSchedule(schedule{PauseOn: true, PauseAt: "07:00"}); err == nil {
@@ -81,7 +81,7 @@ func TestScheduleStartsAndPauses(t *testing.T) {
 // The watch folder offers a file once it has stopped growing, and only once.
 func TestWatchFolder(t *testing.T) {
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.Local)
 	g.now = func() time.Time { return now }
 	dir := t.TempDir()

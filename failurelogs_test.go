@@ -35,7 +35,7 @@ func TestQueueSavesFailureLog(t *testing.T) {
 	fakeTools(t)
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	runToEnd(t, g, "good", "bad")
 	g.mu.Lock()
 	defer g.mu.Unlock()

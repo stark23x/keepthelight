@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -180,7 +179,7 @@ func TestScaleAndHWDecodeSettings(t *testing.T) {
 
 	// GPU decoding is remembered and reaches the next transcode
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	callJSON(t, g, "hwdecode", map[string]any{"on": true})
 	g2 := newGUIServer()
 	g2.prefsPath = g.prefsPath

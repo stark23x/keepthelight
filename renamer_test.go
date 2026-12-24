@@ -64,7 +64,7 @@ func TestRenamerRenameAndUndo(t *testing.T) {
 		}
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	if r := g.renAddPaths([]string{film, show, filepath.Join(dir, "notes.txt")}); r["added"] != 2 {
 		t.Fatalf("added: %v", r)
 	}
@@ -136,7 +136,7 @@ func TestRenamerFollowsQueue(t *testing.T) {
 		t.Fatalf("%v %s", err, b)
 	}
 	g := newGUIServer()
-	g.prefsPath = filepath.Join(t.TempDir(), "settings.json")
+	g.prefsPath = tempPrefs(t)
 	ids, errs := g.queueAdd([]json.RawMessage{itemWith(in, filepath.Join(dir, "heat 1995_KTL.mkv"), map[string]any{"plexName": plexFilmName("Heat", "1995", 949)})})
 	if len(errs) > 0 {
 		t.Fatal(errs)
