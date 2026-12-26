@@ -707,6 +707,8 @@ subtitles and container from the target to get a video bitrate, then:
   ASS, PGS and VobSub to SRT**. Timings, language, default and forced flags are kept.
   - ASS/SSA: converted by FFmpeg, instantly. Fonts, colours, positions and effects are lost; plain dialogue
     converts cleanly, heavily styled tracks (karaoke, signs) may show doubled lines.
+    Older files that store their lines in a shortened way are put right first, and the log warns when a converted
+    track has lost its lines.
   - PGS: the pictures are read with **Tesseract OCR** (free, installed separately; see Setup), in the track's
     language when Tesseract has it, otherwise English. A film takes from seconds to a couple of minutes. Clean
     Blu-ray subtitles come out very accurately, but skim the result once: OCR can mistake l / I / 1, and

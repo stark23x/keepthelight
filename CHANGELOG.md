@@ -18,6 +18,19 @@ The version lives in one place, the `VERSION` file. To release:
 3. Run `go generate` (stamps the version into the exe's file properties).
 4. Run `build.cmd`.
 
+## 1.50.2 - 2026-12-26
+
+- **Subtitles no longer vanish when some older ASS files are converted to SRT.** Some old files (a Bleach set, for
+  one) store each subtitle line in a shortened way that FFmpeg misreads, so the new subtitle track came out empty or
+  nearly empty. Keep the Light now spots this and puts the lines right first. The same goes for MP4 files and for ASS
+  files you add yourself. **Convert affected files again from the originals to get their subtitles back.**
+- **A warning when converted subtitles come out empty,** or with less than half of the original's lines.
+- **The thorough check no longer says "sound stops at …" when it does not.** If it cannot find the sound near the end
+  of the file, it now reads the whole track instead of guessing. Sound that ends early in the original too is not
+  reported.
+- **The thorough check no longer reports "non monotonically increasing dts".** This harmless message appeared for files
+  labelled with a slightly wrong frame rate.
+
 ## 1.50.1 - 2026-12-24
 
 - **Broadcast recordings hit their target size.** Some are labelled with twice their real frame rate ("50 fps" for 25

@@ -762,7 +762,7 @@ func transcode(ctx context.Context, cfg *Config) (retErr error) {
 		cleanLeftovers(tmpBase) // what earlier jobs could not delete
 	}
 	aiming := (cfg.QualityTarget > 0 || cfg.QualityAdvice) && !cfg.CopyVideo
-	needTmp := aiming || plan.UseDV || plan.Reshape || plan.UseHDR10Plus || plan.Size != nil || metaNeedsFiles(cfg, plan) || plan.needsOCR() || plan.hasExtSubs()
+	needTmp := aiming || plan.UseDV || plan.Reshape || plan.UseHDR10Plus || plan.Size != nil || metaNeedsFiles(cfg, plan) || plan.needsOCR() || plan.hasExtSubs() || plan.convertsASS()
 	tmp := filepath.Join(tmpBase, ".keepthelight-tmp")
 	if needTmp && !cfg.DryRun {
 		d, err := os.MkdirTemp(tmpBase, ".keepthelight-")
@@ -803,6 +803,9 @@ func transcode(ctx context.Context, cfg *Config) (retErr error) {
 		cfg.CRF = best.Q
 	}
 	if err := prepareExtSubs(cfg, plan, tmp); err != nil {
+		return err
+	}
+	if err := prepareASS(r, cfg, plan, tmp); err != nil {
 		return err
 	}
 	if err := prepareOCR(r, cfg, plan, tmp); err != nil {
@@ -868,7 +871,8 @@ func transcode(ctx context.Context, cfg *Config) (retErr error) {
 	}
 	fixInterleaveNew(ctx, cfg.Ffmpeg, cfg.Ffprobe, cfg.Output, work)
 	verify(ctx, cfg, plan)
-	checkSync(ctx, cfg, plan) // the sound still lines up with the picture (avsync.go)
+	checkSync(ctx, cfg, plan)          // the sound still lines up with the picture (avsync.go)
+	checkConvertedSubs(ctx, cfg, plan) // converted subtitles still have their lines (asstext.go)
 	reportTarget(cfg)
 	// The thorough check and the Plex check read the new file through. Working
 	// locally, they read the file here, before it is copied back (the copy is

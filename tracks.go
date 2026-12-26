@@ -85,6 +85,7 @@ type outSub struct {
 	Added           bool    // an SRT copy next to the original track
 	Title           string  // replaces the source title (the copy's "… (SRT)")
 	SRTFile         string  // PGS read by OCR, or an added file: the subtitle file (set when the job runs)
+	Rebuilt         bool    // an ASS track whose lines were put right first (asstext.go): SRTFile is that file
 	input           int     // ... and its input number in the final command
 	External        bool    // a subtitle file of the user's own, added (extsubs.go)
 	ExtPath         string  // ... the file
@@ -873,12 +874,12 @@ func subtitleArgs(subs []outSub, in int) []string {
 	var a []string
 	for n, s := range subs {
 		from := fmt.Sprintf("%d:s:%d", in, s.Src.N-1)
-		if s.needsOCR() || s.External {
-			from = fmt.Sprintf("%d:s:0", s.input) // the SRT read from the pictures, or the added file
+		if s.needsOCR() || s.External || s.Rebuilt {
+			from = fmt.Sprintf("%d:s:0", s.input) // the SRT read from the pictures, the added file, or the lines put right
 		}
 		a = append(a, "-map", from, fmt.Sprintf("-c:s:%d", n), s.Codec,
 			fmt.Sprintf("-disposition:s:%d", n), disposition(withFlags(s.Src.Disp, s.Meta), s.Default, s.Forced, true))
-		if s.needsOCR() || s.External { // a separate file has no language or name: the original's (or the chosen ones)
+		if s.needsOCR() || s.External || s.Rebuilt { // a separate file has no language or name: the original's (or the chosen ones)
 			a = append(a, fmt.Sprintf("-metadata:s:s:%d", n), "language="+orUnd(s.Src.Lang))
 			if s.Src.Title != "" && s.Title == "" {
 				a = append(a, fmt.Sprintf("-metadata:s:s:%d", n), "title="+s.Src.Title)

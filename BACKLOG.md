@@ -6,23 +6,7 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-(From Bleach S01, 26 December 2026.)
-
-- **Subtitles lost when ASS is converted to SRT.** The new files of episodes 103, 123, 143, 168, 182 and 199 have no
-  subtitle lines, and 153 has one ("and Renji"). Confirmed on the originals of 153 and 199: each line holds only
-  ReadOrder, Layer, Style, Text (the header says `Format: Layer, Start, End, Style, Text`), but FFmpeg's ASS decoder
-  always expects the full nine fields, so the words are taken for the name, margins and effect. Fix: copy the track out
-  as ASS, rewrite the lines to the full layout by the header's own `Format:` line, then convert that to SRT. Tried by
-  hand on both files. Also check the other places that decode ASS (`mov_text` for MP4, the 30-second test).
-- **Warn when converted subtitles come out empty or nearly empty**, compared with the original track; never a quiet
-  "finished".
-- **False warning in the thorough check: "sound stops at …".** Both sound tracks of episode 199 run to the end
-  (1388.23 s). `audioEnds` found no packet in the last 30 seconds on the owner's PC and gave the start of that stretch
-  as the end; it reads correctly with the FFmpeg 6.1 used for testing. Find out why; when nothing is found, look
-  further back instead of guessing, and compare with the original.
-- **False warning in the thorough check: "non monotonically increasing dts".** Comes from FFmpeg's null output when a
-  file's labelled frame rate is a little low, not from decoding. `-fps_mode passthrough -enc_time_base demux` in
-  `decodeAll` gave no warnings on episode 199.
+Nothing at the moment.
 
 ## Ideas raised, not yet requested
 
@@ -30,6 +14,7 @@ None at the moment.
 
 ## Done
 
+- 1.50.2: ASS/SSA lines with fields left out (`Format: Layer, Start, End, Style, Text`, Bleach S01) put right before FFmpeg converts them, for MKV, MP4, tests and added files (`asstext.go`); a warning when a converted text track has less than half of the original's lines (`checkConvertedSubs`); the thorough check reads the whole sound when nothing is found near the end and compares with the original (`audioEnds`; why the owner's PC found nothing there is not known, FFmpeg 6.1 and a December 2026 build both read it correctly); the null output's "non monotonically increasing dts" is ignored (`nullTiming`).
 - 1.50.1: XviD/DivX (MPEG-4 Part 2) always decoded by the processor, on the full-GPU path too (Direct3D 11 has no decoder for it, so why one file crawled is still not known; no `mpeg4_unpack_bframes`: FFmpeg's decoder gave the same 498 frames with and without it); an encode under a tiny fraction of normal speed for 4 minutes is ended and tried again with GPU decoding off, else it fails (`stall.go`); a frame rate labelled at twice the real one is corrected for the encoder (`fixFrameRate`, `rateFilter`); the thorough check goes by the last frame's time; the log says what the interlace check found; encrypted (`encv`) or unknown video is a problem when checked and before any copy (`unreadable`); only 0xC0…… exit codes count as a crash, and FFmpeg's own reason is shown.
 - 1.50.0: TVDB as the lookup agent, chosen per show: a TMDB | TVDB switch on every queued episode and in the "Which one?" window, remembered per show (`tvAgents`); a show on TVDB gets its name, year, poster, episode titles and numbers (aired order), dates, descriptions and NFO from TVDB (`tvdbDetails`, `fileTVDB`); the Plex names tab follows. Episode file names never carried an ID tag (only films have `{tmdb-…}`), so there was none to swap.
 - 1.49.0: TVDB with the owner's own key and subscriber PIN (Credential Manager, Check in ⚙ Settings): TMDB, TVDB (aired order) and TVmaze numberings compared side by side on the Plex names tab and chosen per show and season (`tvdb.go`, `compareAll`, `altFill`); TVDB asked before TVmaze when TMDB lacks an episode; credited in About. Fix: a season TMDB lacks no longer stops the TVmaze / TVDB fill.

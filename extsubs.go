@@ -213,6 +213,11 @@ func prepareExtSubs(cfg *Config, plan *Plan, tmp string) error {
 		if note != "" {
 			fmt.Printf("Note: %s is %s\n", filepath.Base(s.ExtPath), note)
 		}
+		if extSubCodec(s.ExtPath) != "subrip" { // lines with fields missing: FFmpeg would lose the words
+			if fixed, ok := fullASSLayout(string(text), false); ok {
+				text = []byte(fixed)
+			}
+		}
 		if s.seek > 0 { // a test from the middle of the film: its stretch of the file, on the test's clock
 			text = cutSubText(text, extSubCodec(s.ExtPath), s.seek) // its own Offset is added after, as for the film
 		}
@@ -243,8 +248,8 @@ func (plan *Plan) hasExtSubs() bool {
 	return false
 }
 
-// fromFile: the track comes from a file of its own (read by OCR, or added).
-func (s outSub) fromFile() bool { return (s.needsOCR() || s.External) && s.SRTFile != "" }
+// fromFile: the track comes from a file of its own (read by OCR, added, or put right).
+func (s outSub) fromFile() bool { return (s.needsOCR() || s.External || s.Rebuilt) && s.SRTFile != "" }
 
 func offsetArg(o float64) string { return strconv.FormatFloat(o, 'f', 3, 64) }
 

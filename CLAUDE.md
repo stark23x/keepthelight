@@ -79,6 +79,8 @@ which is not in the repository.
 - Feature files:
   - `tracks.go`, `trackrules.go` – track choice, rules and naming.
   - `subs.go`, `ocr.go`, `vobsub.go`, `extsubs.go` – subtitles; the PGS and VobSub readers and Tesseract; added subtitle files.
+  - `asstext.go` – ASS/SSA tracks whose lines leave out fields (put right before FFmpeg converts them), and the check that
+    converted subtitles kept their lines.
   - `meta.go` – metadata and replacing the original.
   - `tmdb.go` – TMDB lookups; `tvmaze.go` – TVmaze, the second opinion on episode numbers, and the comparison of
     numberings (`compareAll`, `altSeason`, `altFill`); `tvdb.go` – TVDB with the owner's key and PIN (login, search,

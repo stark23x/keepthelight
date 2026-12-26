@@ -80,11 +80,17 @@ func deepCheck(ctx context.Context, cfg *Config, plan *Plan, src *Probe, out str
 			res.Problems = append(res.Problems, fmt.Sprintf("the picture stops early: at %s in a file %s long", formatClock(got), formatClock(o.Duration)))
 		}
 	}
-	// 3. each sound track runs to the end
+	// 3. each sound track runs to the end (or as far as the original's does)
 	for _, a := range audioEnds(ctx, cfg.Ffprobe, out, o.Duration) {
-		if a.end < o.Duration-5 {
-			res.Problems = append(res.Problems, fmt.Sprintf("sound track %d stops at %s (the file is %s long)", a.n, formatClock(a.end), formatClock(o.Duration)))
+		if a.end >= o.Duration-5 {
+			continue
 		}
+		if plan != nil && a.n <= len(plan.Audio) && src != nil {
+			if was, ok := trackEnd(audioEnds(ctx, cfg.Ffprobe, cfg.Input, src.Duration), plan.Audio[a.n-1].Src.N); ok && a.end >= was-5 {
+				continue
+			}
+		}
+		res.Problems = append(res.Problems, fmt.Sprintf("sound track %d stops at %s (the file is %s long)", a.n, formatClock(a.end), formatClock(o.Duration)))
 	}
 	// 4. Dolby Vision / HDR10+ data on every frame
 	if o.DV != nil && frames > 0 {
@@ -128,7 +134,7 @@ func decodeAll(ctx context.Context, ffmpeg, path string) (frames int, errs []str
 	sc := bufio.NewScanner(&stderr)
 	for sc.Scan() {
 		l := strings.TrimSpace(sc.Text())
-		if l == "" || seen[l] {
+		if l == "" || seen[l] || nullTiming(l) {
 			continue
 		}
 		seen[l] = true
@@ -138,6 +144,14 @@ func decodeAll(ctx context.Context, ffmpeg, path string) (frames int, errs []str
 		errs = append(errs, "FFmpeg stopped: "+runErr.Error())
 	}
 	return frames, errs, nil
+}
+
+// nullTiming: FFmpeg grumbling about the times it works out for its own
+// "nowhere" output. It rounds them to the file's labelled frame rate, so a label
+// a little low (23.81 for 24.45) gives two frames the same time. Nothing is
+// wrong with the picture.
+func nullTiming(line string) bool {
+	return strings.Contains(line, "[null @") && strings.Contains(line, "non monotonically increasing dts")
 }
 
 // pictureEnd is when the last frame of the picture is shown (read from the end
@@ -164,20 +178,56 @@ type audioEnd struct {
 	end float64
 }
 
-// audioEnds reads the last half-minute of the file: where each sound track's
-// last piece is.
+func trackEnd(ends []audioEnd, n int) (float64, bool) {
+	for _, e := range ends {
+		if e.n == n {
+			return e.end, true
+		}
+	}
+	return 0, false
+}
+
+// audioEnds is where each sound track's last piece is. The last half-minute of
+// the file is read first; when a track is not found there, the whole file is
+// (jumping to the end does not work everywhere, and a guess was once reported
+// as a fault). A track that is not found at all is left out: nothing is known.
 func audioEnds(ctx context.Context, ffprobe, path string, duration float64) []audioEnd {
 	if duration <= 0 {
 		return nil
 	}
-	from := math.Max(0, duration-30)
-	out, err := toolCommand(ctx, ffprobe, "-v", "error", "-read_intervals", strconv.FormatFloat(from, 'f', 0, 64)+"%",
-		"-select_streams", "a", "-show_entries", "packet=stream_index,pts_time,duration_time", "-of", "csv=p=0", path).Output()
+	all, err := toolCommand(ctx, ffprobe, "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", path).Output()
 	if err != nil {
 		return nil
 	}
-	order := []string{}
+	var tracks []string
+	for _, idx := range strings.Fields(string(all)) {
+		tracks = append(tracks, strings.TrimSuffix(idx, ","))
+	}
+	if len(tracks) == 0 {
+		return nil
+	}
+	ends := readAudioEnds(ctx, ffprobe, path, "-read_intervals", strconv.FormatFloat(math.Max(0, duration-30), 'f', 0, 64)+"%")
+	for _, idx := range tracks {
+		if e, ok := ends[idx]; !ok || e < duration-5 {
+			for k, v := range readAudioEnds(ctx, ffprobe, path) {
+				ends[k] = math.Max(ends[k], v)
+			}
+			break
+		}
+	}
+	var res []audioEnd
+	for i, idx := range tracks {
+		if e, ok := ends[idx]; ok {
+			res = append(res, audioEnd{n: i + 1, end: e})
+		}
+	}
+	return res
+}
+
+func readAudioEnds(ctx context.Context, ffprobe, path string, where ...string) map[string]float64 {
 	ends := map[string]float64{}
+	args := append([]string{"-v", "error"}, where...)
+	out, _ := toolCommand(ctx, ffprobe, append(args, "-select_streams", "a", "-show_entries", "packet=stream_index,pts_time,duration_time", "-of", "csv=p=0", path)...).Output()
 	for _, l := range strings.Split(string(out), "\n") {
 		f := strings.Split(strings.TrimSpace(l), ",")
 		if len(f) < 2 {
@@ -192,25 +242,9 @@ func audioEnds(ctx context.Context, ffprobe, path string, duration float64) []au
 				t += d
 			}
 		}
-		if _, ok := ends[f[0]]; !ok {
-			order = append(order, f[0])
-		}
 		ends[f[0]] = math.Max(ends[f[0]], t)
 	}
-	all, err := toolCommand(ctx, ffprobe, "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", path).Output()
-	if err != nil {
-		return nil
-	}
-	var res []audioEnd
-	for i, idx := range strings.Fields(string(all)) {
-		idx = strings.TrimSuffix(idx, ",")
-		e, ok := ends[idx]
-		if !ok {
-			e = from // nothing of it in the last half-minute
-		}
-		res = append(res, audioEnd{n: i + 1, end: e})
-	}
-	return res
+	return ends
 }
 
 var reRPUFrames = regexp.MustCompile(`Frames:\s*(\d+)`)
