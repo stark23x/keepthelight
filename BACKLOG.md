@@ -9,9 +9,11 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 (From Bleach S01, 26 December 2026.)
 
 - **Subtitles lost when ASS is converted to SRT.** The new files of episodes 103, 123, 143, 168, 182 and 199 have no
-  subtitle lines, and 153 has one ("and Renji"). Likely cause, not yet confirmed on an original: the lines are stored
-  with fields missing, so FFmpeg takes the words for one of the fields. A made-up file with that fault gave the same
-  result. Confirm on an original first (`W:\Anime\Bleach (2004)\S01`, episodes 153 and 199), then fix.
+  subtitle lines, and 153 has one ("and Renji"). Confirmed on the originals of 153 and 199: each line holds only
+  ReadOrder, Layer, Style, Text (the header says `Format: Layer, Start, End, Style, Text`), but FFmpeg's ASS decoder
+  always expects the full nine fields, so the words are taken for the name, margins and effect. Fix: copy the track out
+  as ASS, rewrite the lines to the full layout by the header's own `Format:` line, then convert that to SRT. Tried by
+  hand on both files. Also check the other places that decode ASS (`mov_text` for MP4, the 30-second test).
 - **Warn when converted subtitles come out empty or nearly empty**, compared with the original track; never a quiet
   "finished".
 - **False warning in the thorough check: "sound stops at …".** Both sound tracks of episode 199 run to the end
