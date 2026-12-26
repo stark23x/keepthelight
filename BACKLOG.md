@@ -6,7 +6,21 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-Nothing at the moment.
+(From Bleach S01, 26 December 2026.)
+
+- **Subtitles lost when ASS is converted to SRT.** The new files of episodes 103, 123, 143, 168, 182 and 199 have no
+  subtitle lines, and 153 has one ("and Renji"). Likely cause, not yet confirmed on an original: the lines are stored
+  with fields missing, so FFmpeg takes the words for one of the fields. A made-up file with that fault gave the same
+  result. Confirm on an original first (`W:\Anime\Bleach (2004)\S01`, episodes 153 and 199), then fix.
+- **Warn when converted subtitles come out empty or nearly empty**, compared with the original track; never a quiet
+  "finished".
+- **False warning in the thorough check: "sound stops at …".** Both sound tracks of episode 199 run to the end
+  (1388.23 s). `audioEnds` found no packet in the last 30 seconds on the owner's PC and gave the start of that stretch
+  as the end; it reads correctly with the FFmpeg 6.1 used for testing. Find out why; when nothing is found, look
+  further back instead of guessing, and compare with the original.
+- **False warning in the thorough check: "non monotonically increasing dts".** Comes from FFmpeg's null output when a
+  file's labelled frame rate is a little low, not from decoding. `-fps_mode passthrough -enc_time_base demux` in
+  `decodeAll` gave no warnings on episode 199.
 
 ## Ideas raised, not yet requested
 
