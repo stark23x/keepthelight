@@ -98,6 +98,9 @@ type guiServer struct {
 
 	agentsMu sync.Mutex
 	agentsC  map[string]tvAgent // the shows looked up on TVDB (tvdb.go); read from the settings once
+
+	ordersMu sync.Mutex
+	ordersC  *orderPrefs // the episode orders chosen (orders.go); read from the settings once
 }
 
 // request mirrors the settings form in the page.
@@ -1143,6 +1146,17 @@ func (g *guiServer) call(ctx context.Context, name string, q url.Values, body []
 		return g.tmdbCall(ctx, name, body)
 	case "tvdbKeySet", "tvdbTestKey":
 		return g.tvdbCall(ctx, name, body)
+	case "showOrder": // a show's episode order: the one its files use, or the one new files are named in
+		var b struct {
+			Key, Which, Value string
+			Relook            bool
+		}
+		_ = json.Unmarshal(body, &b)
+		return g.setShowOrder(b.Key, b.Which, b.Value, b.Relook)
+	case "orderDefaults": // Settings: the order for shows without a choice of their own
+		var b struct{ Read, Name string }
+		_ = json.Unmarshal(body, &b)
+		return g.setOrderDefaults(b.Read, b.Name)
 	case "queueAgent": // a queued episode's show: look it up on TMDB or on TVDB
 		var b struct {
 			ID    int

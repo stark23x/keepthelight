@@ -88,6 +88,15 @@ var rePartOf = regexp.MustCompile(`(?i)\s*(?:[,:–-]\s*)?(?:\(?\s*(?:part|pt\.?
 // baseTitle is an episode's title without its "Part 1" / "(2)".
 func baseTitle(s string) string { return strings.TrimSpace(rePartOf.ReplaceAllString(s, "")) }
 
+// withoutParts is a joined title without its "(Parts 1 & 2)": a file name
+// that says S05E09-E10 already says it is both.
+func withoutParts(title string) string {
+	if i := strings.Index(title, " (Parts "); i > 0 {
+		return title[:i]
+	}
+	return title
+}
+
 // joinTitles is the title of a double episode: "We're in the Army, Now
 // (Parts 1 & 2)", or "First / Second" when the halves have their own names.
 func joinTitles(names []string) string {

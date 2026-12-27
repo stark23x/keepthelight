@@ -452,6 +452,7 @@ type tvdbSeriesInfo struct {
 	SeasonImage map[int]string // each season's poster (aired order), where TVDB has one
 	Slug        string
 	Animation   bool
+	Types       []string // its other episode orders (season types): "dvd", "absolute", "alternate"...
 }
 
 // link is the show's page on TVDB.
@@ -494,6 +495,9 @@ func tvdbSeries(ctx context.Context, a tvdbAuth, id int) (*tvdbSeriesInfo, error
 					Type flexText `json:"type"`
 				} `json:"type"`
 			} `json:"seasons"`
+			SeasonTypes []struct {
+				Type flexText `json:"type"`
+			} `json:"seasonTypes"`
 			Translations *struct {
 				Names     []tr `json:"nameTranslations"`
 				Overviews []tr `json:"overviewTranslations"`
@@ -546,6 +550,19 @@ func tvdbSeries(ctx context.Context, a tvdbAuth, id int) (*tvdbSeriesInfo, error
 			s.Animation = true
 		}
 	}
+	types := map[string]bool{}
+	for _, x := range d.SeasonTypes {
+		types[strings.ToLower(string(x.Type))] = true
+	}
+	for _, x := range d.Seasons {
+		types[strings.ToLower(string(x.Type.Type))] = true
+	}
+	for t := range types {
+		if t != "" && t != "official" && t != "default" {
+			s.Types = append(s.Types, t)
+		}
+	}
+	sort.Strings(s.Types)
 	for _, x := range d.Seasons { // the aired order's season posters
 		n, err := strconv.Atoi(string(x.Number))
 		if img := tvdbImageURL(string(x.Image)); err == nil && img != "" && x.Type.Type == "official" {
@@ -565,19 +582,27 @@ var reYearSuffix = regexp.MustCompile(`\s*\((\d{4})\)$`)
 // poster (else the show's) saved to coverDir. The episode numbers are TVDB's
 // aired order.
 func tvdbDetails(ctx context.Context, a tvdbAuth, show, season int, ep tmdbEp, coverDir string) (*tmdbFill, error) {
+	return tvdbDetailsFrom(ctx, a, show, season, ep, coverDir, nil)
+}
+
+// tvdbDetailsFrom: with list, the season's episodes as another order has them
+// (orders.go); the numbers are then that order's, and the poster the show's.
+func tvdbDetailsFrom(ctx context.Context, a tvdbAuth, show, season int, ep tmdbEp, coverDir string, list []tvmazeEp) (*tmdbFill, error) {
 	s, err := tvdbSeries(ctx, a, show)
 	if err != nil {
 		return nil, err
 	}
 	f := &tmdbFill{Title: s.Name, Date: s.FirstAired, Description: s.Overview, Link: s.link(), Animation: s.Animation}
 	poster := s.Image
-	if season > 0 && s.SeasonImage[season] != "" {
+	if season > 0 && s.SeasonImage[season] != "" && list == nil {
 		poster = s.SeasonImage[season] // the season's poster suits an episode better
 	}
 	if season > 0 && ep.First > 0 {
-		eps, err := tvdbSeason(ctx, a, show, season)
-		if err != nil {
-			return nil, err
+		eps := list
+		if eps == nil {
+			if eps, err = tvdbSeason(ctx, a, show, season); err != nil {
+				return nil, err
+			}
 		}
 		if len(eps) == 0 {
 			return nil, fmt.Errorf("TVDB has no season %d of %s", season, s.Name)
@@ -600,7 +625,7 @@ func tvdbDetails(ctx context.Context, a tvdbAuth, show, season int, ep tmdbEp, c
 		f.Date, f.Description = air, summary
 		plexTitle := title
 		if ep.Last > ep.First && strings.Contains(title, " (Parts ") {
-			plexTitle = baseTitle(title) // the name stays short: S05E09-E10 already says it is both
+			plexTitle = withoutParts(title) // the name stays short: S05E09-E10 already says it is both
 		}
 		name, year := s.Name, s.Year
 		if m := reYearSuffix.FindStringSubmatch(name); m != nil && (year == "" || m[1] == year) {
@@ -656,6 +681,7 @@ type tvdbEpisode struct {
 	ID           int     `json:"id"`
 	SeasonNumber int     `json:"seasonNumber"`
 	Number       int     `json:"number"`
+	Absolute     int     `json:"absoluteNumber"` // its number counted straight through the show (0: TVDB has none)
 	Name         *string `json:"name"`
 	Aired        *string `json:"aired"`
 	Runtime      *int    `json:"runtime"`
@@ -1092,9 +1118,27 @@ func (lk *tmdbLookup) fileTVDB(ctx context.Context, input string, gs tmdbGuess, 
 	if gs.Kind != "tv" {
 		season, ep = 0, tmdbEp{}
 	}
-	f, err := tvdbDetails(ctx, lk.tvdb, hit.ID, season, ep, lk.coverDir)
-	if err != nil {
-		return "TVDB: " + err.Error(), nil
+	var f *tmdbFill
+	var err error
+	ordered, ordNote := false, "" // the show is read or named in another order than the aired one (orders.go)
+	if gs.Kind == "tv" {
+		var oep tmdbEp
+		if f, oep, ordNote, ordered, err = lk.orderedTVDB(ctx, gs, pk, hit.ID); err != nil {
+			return "TVDB: " + err.Error(), nil
+		}
+		if ordered {
+			ep = oep
+		} else {
+			ep = tmdbEp{First: gs.Episode, Last: gs.Episode2}
+			if _, renumbered := lk.shifts["fixed|"+strings.ToLower(input)]; !renumbered {
+				ep = mapEpisode(gs.Episode, gs.Episode2, lk.shifts[shiftKey(pk, gs.Season)])
+			}
+		}
+	}
+	if !ordered {
+		if f, err = tvdbDetails(ctx, lk.tvdb, hit.ID, season, ep, lk.coverDir); err != nil {
+			return "TVDB: " + err.Error(), nil
+		}
 	}
 	m := &MetaEdit{Tags: map[string]string{}, Cover: f.Cover}
 	for k, v := range map[string]string{"title": f.Title, "date": f.Date, "description": f.Description} {
@@ -1105,8 +1149,11 @@ func (lk *tmdbLookup) fileTVDB(ctx context.Context, input string, gs tmdbGuess, 
 	m.plexName, m.nfo = f.PlexName, f.NFO
 	m.tvID, m.tmdbEp, m.tvdbID = 0, ep, hit.ID
 	what := f.Title
-	if gs.Kind == "tv" && (ep.First != gs.Episode || ep.Last != gs.Episode2 || ep.Part > 0) {
+	if gs.Kind == "tv" && !ordered && (ep.First != gs.Episode || ep.Last != gs.Episode2 || ep.Part > 0) {
 		what += " (" + ep.String() + " on TVDB)"
+	}
+	if ordNote != "" {
+		what += " (" + ordNote + ")"
 	}
 	if f.Note != "" {
 		what += " (" + strings.TrimSuffix(f.Note, ".") + ")"
@@ -1130,43 +1177,7 @@ func (g *guiServer) setShowAgent(key, agent string, pick *tmdbPick) {
 		}
 	}
 	g.mu.Unlock()
-	pre := key + "|s"
-	g.ren.mu.Lock()
-	for k := range g.ren.shifts {
-		if strings.HasPrefix(k, pre) {
-			delete(g.ren.shifts, k)
-		}
-	}
-	for sig := range g.ren.spotted {
-		if strings.HasPrefix(sig, pre) {
-			delete(g.ren.spotted, sig)
-		}
-	}
-	for k := range g.ren.tvmStatus {
-		if strings.HasPrefix(k, pre) {
-			delete(g.ren.tvmStatus, k)
-		}
-	}
-	for k := range g.ren.tvmEps {
-		if strings.HasPrefix(k, pre) {
-			delete(g.ren.tvmEps, k)
-		}
-	}
-	var ds []doubleSuggestion
-	for _, x := range g.ren.suggest {
-		if !strings.HasPrefix(x.Key, pre) {
-			ds = append(ds, x)
-		}
-	}
-	g.ren.suggest = ds
-	var ns []numberingSuggestion
-	for _, x := range g.ren.numSug {
-		if !strings.HasPrefix(x.Key, pre) {
-			ns = append(ns, x)
-		}
-	}
-	g.ren.numSug = ns
-	g.ren.mu.Unlock()
+	g.renForgetShow(key)
 }
 
 // queueAgent: the switch on a queued episode. Its show is looked up on TVDB
@@ -1198,32 +1209,6 @@ func (g *guiServer) queueAgent(id int, agent string) map[string]any {
 		return failResult("Add your free TMDB API key in Settings (⚙) first.")
 	}
 	g.setShowAgent(key, agent, nil)
-	var ids []int
-	g.mu.Lock()
-	for _, x := range g.q.items {
-		if !x.Editing && (x.pending() || x.Status == stProblem) && seriesKey(x.Input) == key {
-			ids = append(ids, x.ID)
-		}
-	}
-	g.mu.Unlock()
-	var rows []int
-	g.ren.mu.Lock()
-	for _, r := range g.ren.rows {
-		if r.QueueID == 0 && r.edited == "" && seriesKey(r.Path) == key {
-			rows = append(rows, r.ID)
-		}
-	}
-	g.ren.mu.Unlock()
-	n := 0
-	if len(ids) > 0 {
-		if r := g.queueLookup(ids, true, true); r["ok"] == true {
-			n += r["files"].(int)
-		}
-	}
-	if len(rows) > 0 {
-		if r := g.renLookupAgain(rows, nil, true); r["ok"] == true {
-			n += r["files"].(int)
-		}
-	}
+	n := g.relookShow(key, false)
 	return map[string]any{"ok": true, "files": n, "show": g.seriesTitle(input), "agent": agent}
 }

@@ -56,6 +56,7 @@ type queueItem struct {
 	ShowKey   string          `json:"showKey,omitempty"`   // an episode: the show it belongs to (seriesKey), for "Same tracks for this show"
 	Show      string          `json:"show,omitempty"`      // ... and the show's name
 	Agent     string          `json:"agent,omitempty"`     // ... and "tvdb" when the show is looked up on TVDB (else TMDB)
+	Abs       bool            `json:"abs,omitempty"`       // ... its name has only an episode number ("Show - 153"): read in absolute order
 	showDone  bool            // ShowKey / Show worked out
 
 	s           settings
@@ -1284,6 +1285,7 @@ func (g *guiServer) queueStatusLocked() map[string]any {
 	items := make([]queueItem, 0, len(g.q.items)) // copies: they are encoded after the lock is released
 	counts := map[string]int{}
 	agents := g.tvAgents()
+	orders := map[string]orderView{} // each show in the queue: its episode orders (orders.go)
 	for _, it := range g.q.items {
 		if it.Status == stRunning && it.job != nil {
 			it.Percent = it.job.prog.percent()
@@ -1293,9 +1295,13 @@ func (g *guiServer) queueStatusLocked() map[string]any {
 			it.showDone = true
 			if it.ShowKey = seriesKey(it.Input); it.ShowKey != "" {
 				it.Show = g.seriesTitle(it.Input)
+				it.Abs = guessSearch(it.Input, "").Abs
 			}
 		}
 		it.Agent = agents[it.ShowKey]
+		if _, ok := orders[it.ShowKey]; it.ShowKey != "" && !ok {
+			orders[it.ShowKey] = g.orderViewFor(it.ShowKey, it.Agent)
+		}
 		items = append(items, *it)
 	}
 	g.fillTimesLocked(items)
@@ -1309,7 +1315,7 @@ func (g *guiServer) queueStatusLocked() map[string]any {
 		}
 	}
 	res := map[string]any{"schedule": g.sched, "plan": g.sched.text(), "plexFiles": plexFiles, "plexBad": plexBad, "stopAfter": g.q.stopAfter, "notice": g.q.notice, "noticeSeq": g.q.noticeSeq,
-		"items": items, "counts": counts, "running": g.q.running, "index": g.q.index, "batch": g.batchLocked(items),
+		"items": items, "counts": counts, "orders": orders, "running": g.q.running, "index": g.q.index, "batch": g.batchLocked(items),
 		"total": g.q.total, "after": g.q.after, "savedRun": g.q.savedRun, "savedRunText": signedBytes(g.q.savedRun),
 		"savedTotal": g.savedTotal, "savedTotalText": signedBytes(g.savedTotal), "report": g.q.report != "" && fileExists(g.q.report)}
 	if !g.q.powerAt.IsZero() {

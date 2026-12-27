@@ -6,24 +6,7 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-- **Choose the episode order of a show: Aired, DVD, Absolute and others** (owner, 27 December 2026). Today a file's SxxExx
-  is always taken as aired order (`tvdbOrders`: "official", then "default"; TMDB: its own seasons).
-  - Two choices per show (owner's choice): **the order the files use now**, and **the order the new files should use**.
-    Both start as Aired, so nothing changes for shows left alone. Match the episode itself between the two orders; the
-    title, date, description, file name and NFO all follow the second choice.
-  - Where (owner's choice): **all three places.** Beside the TMDB | TVDB switch, on each queued episode and in the "Which
-    one?" window; on the **Plex names tab**, for each show; and a default in **⚙ Settings**. Remembered per show, and the
-    same choice everywhere: changing it in one place changes it in the others. Visible on the row, not only when sources
-    disagree.
-  - Only list the orders the chosen source has for that show. TVDB: season types (official, dvd, absolute, alternate and
-    others). TMDB: episode groups (original air date, absolute, DVD, digital, story arc, production, TV); a show can have
-    several of one kind, so show their names.
-  - When the default order does not exist for a show, use aired and say so on the row. An episode missing from the chosen
-    order needs a clear note, never a guess.
-  - Files in absolute order often have no season ("Show - 153"), or a number over 999; `reEpisode` reads neither. Only read
-    them when the show's order is Absolute, so that years and "1080" are not taken for episodes.
-  - Must work with: the Plex names tab, double episodes, "Same tracks for this show", and numberings already chosen per
-    season (`tvNumbering`, which only make sense for aired order).
+Nothing at the moment.
 
 ## Ideas raised, not yet requested
 
@@ -31,6 +14,7 @@ None at the moment.
 
 ## Done
 
+- 1.51.0: episode order per show (`orders.go`): "Files use" and "Name as" beside the TMDB | TVDB switch on queued episodes, in "Which one?" and on the Plex names tab, with a Settings default (setting `episodeOrders`); TVDB season types and TMDB episode groups, Absolute counted from the aired order when a show has none; the episode matched between orders by its id or aired numbers (`crossOrders`); names, titles and NFO in the second order; files with only an episode number ("Show - 153", `tmdbGuess.Abs`), "Show S2 - 05", and episode numbers over 999; double / split marks and `tvNumbering` left to aired-order shows. Fix: Plex-style name of a joined double from TVDB / TVmaze no longer carries "(Parts 1 & 2)". Tested with stand-in servers built from TMDB's and TVDB's published API descriptions; not against the real services (no keys in the cloud).
 - 1.50.2: ASS/SSA lines with fields left out (`Format: Layer, Start, End, Style, Text`, Bleach S01) put right before FFmpeg converts them, for MKV, MP4, tests and added files (`asstext.go`); a warning when a converted text track has less than half of the original's lines (`checkConvertedSubs`); the thorough check reads the whole sound when nothing is found near the end and compares with the original (`audioEnds`; why the owner's PC found nothing there is not known, FFmpeg 6.1 and a December 2026 build both read it correctly); the null output's "non monotonically increasing dts" is ignored (`nullTiming`).
 - 1.50.1: XviD/DivX (MPEG-4 Part 2) always decoded by the processor, on the full-GPU path too (Direct3D 11 has no decoder for it, so why one file crawled is still not known; no `mpeg4_unpack_bframes`: FFmpeg's decoder gave the same 498 frames with and without it); an encode under a tiny fraction of normal speed for 4 minutes is ended and tried again with GPU decoding off, else it fails (`stall.go`); a frame rate labelled at twice the real one is corrected for the encoder (`fixFrameRate`, `rateFilter`); the thorough check goes by the last frame's time; the log says what the interlace check found; encrypted (`encv`) or unknown video is a problem when checked and before any copy (`unreadable`); only 0xC0…… exit codes count as a crash, and FFmpeg's own reason is shown.
 - 1.50.0: TVDB as the lookup agent, chosen per show: a TMDB | TVDB switch on every queued episode and in the "Which one?" window, remembered per show (`tvAgents`); a show on TVDB gets its name, year, poster, episode titles and numbers (aired order), dates, descriptions and NFO from TVDB (`tvdbDetails`, `fileTVDB`); the Plex names tab follows. Episode file names never carried an ID tag (only films have `{tmdb-…}`), so there was none to swap.

@@ -18,6 +18,28 @@ The version lives in one place, the `VERSION` file. To release:
 3. Run `go generate` (stamps the version into the exe's file properties).
 4. Run `build.cmd`.
 
+## 1.51.0 - 2026-12-27
+
+- **New: choose a show's episode order.** Until now, the season and episode in a file's name were always taken as
+  the aired order. Many files are numbered another way: anime straight through with no seasons (absolute order,
+  S01E153), or a series as on its DVDs. Each show now has two choices:
+  - **Files use**: the order your files are numbered in now.
+  - **Name as**: the order the new names should use. Set this to the order Plex uses for the show.
+
+  Keep the Light finds the episode by the first order and gives it the second order's number. The title, date,
+  description, file name and NFO all follow.
+- **Where to choose.** Beside the **TMDB | TVDB** switch on every episode in the queue, in the "Which one?" window,
+  and at the top of the Plex names tab. It is one choice per show, remembered, and every waiting episode of the show
+  is looked up again when you change it. ⚙ Settings has a default (Aired, DVD or Absolute) for shows you have not set.
+- **The orders offered are the ones the show has.** On TVDB: its DVD, absolute and alternate orders. On TMDB: its
+  episode groups, by name. Absolute is always offered: when a show has no absolute order of its own, the aired
+  episodes are counted straight through. When a show has no such order, the aired order is used and the row says so.
+- **Files with only an episode number are now recognised.** "Show - 153", "Show E153" and "Show Episode 153" are read
+  as episodes in absolute order, and "Show S2 - 05" as season 2, episode 5. Episode numbers over 999 are read too.
+  A film named this way ("Title - 12", with no year after the number) is now taken for an episode: add its year.
+- Double and split episode marks, and the per-season TVDB / TVmaze numbering, apply only to shows in aired order.
+- Fix: the Plex-style name of a double episode from TVDB or TVmaze no longer repeats "(Parts 1 & 2)".
+
 ## 1.50.2 - 2026-12-26
 
 - **Subtitles no longer vanish when some older ASS files are converted to SRT.** Some old files (a Bleach set, for

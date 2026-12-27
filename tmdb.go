@@ -392,10 +392,13 @@ func cleanCovers(dir string) {
 // ---------- a search from the file's name ----------
 
 var (
-	reEpisode  = regexp.MustCompile(`(?i)\bS(\d{1,2})[ ._-]?E(\d{1,3})(?:(?:[ ._]?-[ ._]?E?|[ ._]?E)(\d{1,3}))?\b|\b(\d{1,2})x(\d{2,3})\b`)
-	reYear     = regexp.MustCompile(`\b(19[0-9]{2}|20[0-9]{2})\b`)
-	reBrackets = regexp.MustCompile(`\[[^\]]*\]|\{[^}]*\}`)
-	reJunk     = regexp.MustCompile(`(?i)\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd|bluray|blu ray|bdrip|brrip|remux|web dl|webdl|webrip|web|hdtv|dvdrip|hdr10plus|hdr10|hdr|dovi|dv|sdr|x265|x264|h265|h264|hevc|avc|10bit|aac|ac3|eac3|ddp\d?|dd\d|atmos|truehd|dts( hd)?|ma|flac|proper|repack|extended|unrated|remastered|imax|criterion|directors cut|multi|subs?)\b`)
+	reEpisode = regexp.MustCompile(`(?i)\bS(\d{1,2})[ ._-]?E(\d{1,4})(?:(?:[ ._]?-[ ._]?E?|[ ._]?E)(\d{1,4}))?\b|\b(\d{1,2})x(\d{2,3})\b`)
+	// an episode number without a season: "Show - 153", "Show E153", "Show Episode 153" (after dots became spaces)
+	reSeasonEnd   = regexp.MustCompile(`(?i) (?:S|Season ?)(\d{1,2})$`)
+	reEpisodeOnly = regexp.MustCompile(`(?i)(?: - |\b(?:E|Ep|Episode) ?)(\d{1,4})(?:v\d)?(?: |$)`)
+	reYear        = regexp.MustCompile(`\b(19[0-9]{2}|20[0-9]{2})\b`)
+	reBrackets    = regexp.MustCompile(`\[[^\]]*\]|\{[^}]*\}`)
+	reJunk        = regexp.MustCompile(`(?i)\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd|bluray|blu ray|bdrip|brrip|remux|web dl|webdl|webrip|web|hdtv|dvdrip|hdr10plus|hdr10|hdr|dovi|dv|sdr|x265|x264|h265|h264|hevc|avc|10bit|aac|ac3|eac3|ddp\d?|dd\d|atmos|truehd|dts( hd)?|ma|flac|proper|repack|extended|unrated|remastered|imax|criterion|directors cut|multi|subs?)\b`)
 )
 
 type tmdbGuess struct {
@@ -405,6 +408,7 @@ type tmdbGuess struct {
 	Season   int    `json:"season"`
 	Episode  int    `json:"episode"`
 	Episode2 int    `json:"episode2,omitempty"` // a double episode in one file: "S05E09-E10"
+	Abs      bool   `json:"abs,omitempty"`      // only an episode number in the name ("Show - 153"): absolute order, kept as season 1
 }
 
 // guessSearch turns "Dune.Part.Two.2024.2160p.UHD.REMUX_KTL.mkv" into a
@@ -418,7 +422,7 @@ func guessSearch(path, tag string) tmdbGuess {
 	case d.Query == "":
 	case g.Query == "": // "S01E03.mkv" in "The Bear"
 		if g.Kind == "tv" {
-			d.Kind, d.Season, d.Episode, d.Episode2, d.Year = "tv", g.Season, g.Episode, g.Episode2, ""
+			d.Kind, d.Season, d.Episode, d.Episode2, d.Abs, d.Year = "tv", g.Season, g.Episode, g.Episode2, g.Abs, ""
 		}
 		return d
 	case g.Kind == "movie" && g.Year == "" && d.Kind == "movie" && d.Year != "": // "movie.mkv" in "Heat (1995)"
@@ -452,6 +456,13 @@ func guessName(stem, tag string) tmdbGuess {
 			g.Episode, _ = strconv.Atoi(sub[5])
 		}
 		cut = m[0]
+	} else if n, at := episodeOnly(s); n > 0 {
+		g.Kind, g.Season, g.Episode, g.Abs = "tv", 1, n, true
+		cut = at
+		if m := reSeasonEnd.FindStringSubmatchIndex(strings.TrimRight(s[:at], " ")); m != nil && m[0] > 0 { // "Show S2 - 05", "Show Season 2 Episode 5"
+			g.Season, _ = strconv.Atoi(s[m[2]:m[3]])
+			g.Abs, cut = false, m[0]
+		}
 	}
 	// the year: the last one before the episode / release details, but not the title itself ("1917")
 	for _, m := range reYear.FindAllStringIndex(s[:cut], -1) {
@@ -467,6 +478,29 @@ func guessName(stem, tag string) tmdbGuess {
 		g.Year = "" // a year next to an episode is usually the show's, not worth narrowing by
 	}
 	return g
+}
+
+// episodeOnly reads an episode number that stands without a season ("Show -
+// 153", "Show E153", "Show Episode 153"): the number, and where it starts in s.
+// Such a file is numbered in absolute order. A number that looks like a year,
+// a single digit after a dash ("Film - 2"), or a number with a year after it
+// (a film: "Star Wars Episode 1 1999") is not read as one.
+func episodeOnly(s string) (n, at int) {
+	for _, m := range reEpisodeOnly.FindAllStringSubmatchIndex(s, -1) {
+		if m[0] == 0 {
+			continue // nothing before it: no title
+		}
+		v, _ := strconv.Atoi(s[m[2]:m[3]])
+		dash := strings.HasPrefix(s[m[0]:], " - ")
+		rest := strings.ToLower(strings.TrimSpace(s[m[3]:]))
+		year := reYear.FindStringIndex(rest) // a year after the number: a film ("Star Wars Episode 1 The Phantom Menace 1999")
+		if v <= 0 || v >= 1900 || (dash && m[3]-m[2] < 2) || strings.HasPrefix(rest, "bit") ||
+			(year != nil && (!dash || year[0] == 0)) { // after "Show - 12" a year further on is the episode's title ("Summer of 1999")
+			continue
+		}
+		return v, m[0]
+	}
+	return 0, 0
 }
 
 // ---------- the window's requests ----------
@@ -676,16 +710,17 @@ func (g *guiServer) queueTMDBFollow(id int) map[string]any {
 // tmdbAsk is one title the lookup could not settle: several possible matches,
 // or none. The window asks once per title, however many files have it.
 type tmdbAsk struct {
-	Key     string `json:"key"`
-	Kind    string `json:"kind"`
-	Query   string `json:"query"`
-	Year    string `json:"year"`
-	Files   int    `json:"files"`
-	Example string `json:"example"`
-	IDs     []int  `json:"ids"`
-	Rows    []int  `json:"rows,omitempty"`  // files on the Plex names tab (not in the queue)
-	None    bool   `json:"none"`            // nothing was found (rather than several)
-	Agent   string `json:"agent,omitempty"` // "tvdb": the show is looked up on TVDB
+	Key     string     `json:"key"`
+	Kind    string     `json:"kind"`
+	Query   string     `json:"query"`
+	Year    string     `json:"year"`
+	Files   int        `json:"files"`
+	Example string     `json:"example"`
+	IDs     []int      `json:"ids"`
+	Rows    []int      `json:"rows,omitempty"`   // files on the Plex names tab (not in the queue)
+	None    bool       `json:"none"`             // nothing was found (rather than several)
+	Agent   string     `json:"agent,omitempty"`  // "tvdb": the show is looked up on TVDB
+	Orders  *orderView `json:"orders,omitempty"` // a show: its episode orders (orders.go)
 }
 
 // tmdbUnsettled lists the waiting files still needing a match, by title.
@@ -723,6 +758,10 @@ func (g *guiServer) tmdbUnsettled() []tmdbAsk {
 	agents := g.tvAgents()
 	for i := range list {
 		list[i].Agent = agents[list[i].Key]
+		if strings.HasPrefix(list[i].Key, "tv|") {
+			v := g.orderViewFor(list[i].Key, list[i].Agent)
+			list[i].Orders = &v
+		}
 	}
 	sort.SliceStable(list, func(a, b int) bool { return list[a].Files > list[b].Files })
 	return list
@@ -882,8 +921,7 @@ func (g *guiServer) queueLookup(ids []int, again, clearOnFail bool) map[string]a
 		}
 		g.oneOff = nil
 		g.mu.Unlock()
-		lk := &tmdbLookup{key: key, coverDir: dir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(), tvmaze: g.tvmazeOn(), tvdb: g.tvdbAuth(),
-			agents: g.tvAgents(), tvdbPicks: g.tvdbPicks()}
+		lk := g.newLookup(key, dir, picks)
 		for _, id := range todo {
 			g.mu.Lock()
 			it := g.findItemLocked(id)
@@ -963,12 +1001,15 @@ type tmdbLookup struct {
 	key, coverDir string
 	picks         map[string]tmdbPick
 	found         map[string]*tmdbFound
-	shifts        map[string][]epShift // double / split episodes marked on the Plex names tab (episodes.go)
-	numbering     map[string]string    // seasons (shiftKey) numbered another source's way: "tvmaze" or "tvdb" (tvmaze.go)
-	tvmaze        bool                 // TVmaze may be asked when TMDB has nothing (the setting)
-	tvdb          tvdbAuth             // the TVDB key and PIN ("": TVDB is not asked; tvdb.go)
-	agents        map[string]string    // shows (pick key) looked up on TVDB instead: "tvdb" (tvdb.go)
-	tvdbPicks     map[string]tmdbPick  // the TVDB series chosen by hand for a show
+	shifts        map[string][]epShift                     // double / split episodes marked on the Plex names tab (episodes.go)
+	numbering     map[string]string                        // seasons (shiftKey) numbered another source's way: "tvmaze" or "tvdb" (tvmaze.go)
+	tvmaze        bool                                     // TVmaze may be asked when TMDB has nothing (the setting)
+	tvdb          tvdbAuth                                 // the TVDB key and PIN ("": TVDB is not asked; tvdb.go)
+	agents        map[string]string                        // shows (pick key) looked up on TVDB instead: "tvdb" (tvdb.go)
+	tvdbPicks     map[string]tmdbPick                      // the TVDB series chosen by hand for a show
+	orders        map[string]showOrder                     // the episode orders chosen per show (orders.go)
+	orderDef      showOrder                                // ... and the Settings default
+	seen          func(pk, src string, opts []orderOption) // told which orders a show has
 	foundTVDB     map[string]*tmdbFound
 }
 
@@ -978,6 +1019,15 @@ type tmdbFound struct {
 	n           int  // results, when there was no clear match
 	remembered  bool // the match was chosen by hand before
 	err         error
+}
+
+// newLookup is a lookup with everything remembered: the double episodes
+// marked, the numberings and episode orders chosen, and where each show is
+// looked up.
+func (g *guiServer) newLookup(key, coverDir string, picks map[string]tmdbPick) *tmdbLookup {
+	o := g.orderState()
+	return &tmdbLookup{key: key, coverDir: coverDir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(),
+		tvmaze: g.tvmazeOn(), tvdb: g.tvdbAuth(), agents: g.tvAgents(), tvdbPicks: g.tvdbPicks(), orders: o.Shows, orderDef: o.Default, seen: g.sawOrders}
 }
 
 // tmdbLookupFile finds one file on TMDB without asking (see tmdbLookup.file).
@@ -1060,8 +1110,24 @@ func (lk *tmdbLookup) file(input string) (string, *MetaEdit) {
 	var err error
 	ep := tmdbEp{First: gs.Episode, Last: gs.Episode2}
 	byTVmaze, tvmNote := false, ""
-	altSrc := "" // the other source the episode came from ("tvmaze" or "tvdb")
-	if _, renumbered := lk.shifts["fixed|"+strings.ToLower(input)]; gs.Kind == "tv" && !renumbered {
+	altSrc := ""                  // the other source the episode came from ("tvmaze" or "tvdb")
+	ordered, ordNote := false, "" // the show is read or named in another order than the aired one (orders.go)
+	if gs.Kind == "tv" && hit.Kind == "tv" {
+		var oerr error
+		var of *tmdbFill
+		var oep tmdbEp
+		if of, oep, ordNote, ordered, oerr = lk.orderedTMDB(ctx, gs, pk, hit); oerr != nil {
+			return "TMDB: " + oerr.Error(), nil
+		}
+		if ordered {
+			f, ep = of, oep
+		}
+	} else if gs.Kind == "tv" && hit.Kind == "tvmaze" {
+		if read, name := lk.orderChoice(pk, gs); !airedOrder(read) || !airedOrder(name) {
+			ordNote = "TVmaze has only the aired order: aired order used"
+		}
+	}
+	if _, renumbered := lk.shifts["fixed|"+strings.ToLower(input)]; gs.Kind == "tv" && !renumbered && !ordered {
 		if src := lk.numbering[shiftKey(pk, gs.Season)]; (src == "tvmaze" || src == "tvdb") && hit.Kind == "tv" {
 			byTVmaze, altSrc = true, src // the file's own numbers, as TVmaze or TVDB has them
 		} else {
@@ -1075,6 +1141,8 @@ func (lk *tmdbLookup) file(input string) (string, *MetaEdit) {
 	}
 	fromTVmaze := hit.Kind == "tvmaze"
 	switch {
+	case ordered:
+		// filled in by its order
 	case byTVmaze:
 		// filled in from TVmaze
 	case fromTVmaze: // a show only TVmaze has (found there, or chosen there)
@@ -1120,8 +1188,11 @@ func (lk *tmdbLookup) file(input string) (string, *MetaEdit) {
 	if hit.Kind == "tv" {
 		m.tvID = hit.ID
 	}
-	if gs.Kind == "tv" && (ep.First != gs.Episode || ep.Last != gs.Episode2 || ep.Part > 0) {
+	if gs.Kind == "tv" && !ordered && (ep.First != gs.Episode || ep.Last != gs.Episode2 || ep.Part > 0) {
 		what += " (" + ep.String() + " on TMDB)"
+	}
+	if ordNote != "" {
+		what += " (" + ordNote + ")"
 	}
 	switch {
 	case fromTVmaze:

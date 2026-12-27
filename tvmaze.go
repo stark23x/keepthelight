@@ -464,7 +464,7 @@ func altFill(ctx context.Context, src, key string, a tvdbAuth, hit *tmdbResult, 
 	f.Date, f.Description = air, summary
 	plexTitle := title
 	if ep.Last > ep.First && strings.Contains(title, " (Parts ") {
-		plexTitle = baseTitle(title)
+		plexTitle = withoutParts(title)
 	}
 	f.PlexName = plexEpisodeRangeName(show, year, season, ep, plexTitle)
 	f.NFO = &nfoDoc{Episodes: tvmazeEpisodesNFO(eps, season, ep.First, ep.Last)}
@@ -621,7 +621,7 @@ func tvmazeDetails(ctx context.Context, show, season int, ep tmdbEp, coverDir st
 		f.Date, f.Description = air, summary
 		plexTitle := title
 		if ep.Last > ep.First && strings.Contains(title, " (Parts ") {
-			plexTitle = baseTitle(title)
+			plexTitle = withoutParts(title)
 		}
 		f.PlexName = plexEpisodeRangeName(s.Name, yearOf(s.Premiered), season, ep, plexTitle)
 		f.NFO = &nfoDoc{Episodes: tvmazeEpisodesNFO(eps, season, ep.First, ep.Last)}

@@ -61,6 +61,14 @@ which is not in the repository.
   TVDB's aired order is also a third numbering beside TMDB's and TVmaze's, chosen per season on the Plex names tab.
   Never asked without a key; films stay on TMDB; credited in About. A switch must never leave the other source's
   title or name on a file.
+- **Episode order** (owner's request, 27 December 2026): two choices per show, both Aired to begin with: the order
+  the **files use** now, and the order new files are **named** in (title, file name, NFO). Chosen in all three places
+  the owner asked for (beside the TMDB | TVDB switch on each queued episode, in "Which one?", at the top of the Plex
+  names tab), one choice per show (setting "episodeOrders"), with a default in ⚙ Settings. Only orders the show has
+  are listed (TVDB season types; TMDB episode groups by name); Absolute is always offered, counted from the aired
+  order when the show has none. A missing order falls back to aired and says so; an episode missing from an order is
+  an error on the row, never a guess. A file with only an episode number ("Show - 153") is always read as absolute.
+  Double / split marks and `tvNumbering` are for aired-order shows only.
 - **Plex-style names** are optional and never applied without being shown first. The Plex names tab renames
   originals (with their subtitle files, undoable); it never renames or creates folders.
 - **Subtitles to SRT:** ASS via FFmpeg; PGS and VobSub read with Tesseract OCR (installed separately, never bundled).
@@ -87,6 +95,10 @@ which is not in the repository.
     show, season in aired order, the Settings requests) and TVDB as a show's lookup agent (`tvAgents`, `queueAgent`,
     `setShowAgent`, `resolveTVDB`, `fileTVDB`, `tvdbDetails`). Lookup notes begin "TMDB: " or "TVDB: "
     (`isLookupNote`).
+  - `orders.go` – episode orders: a show read in one order and named in another (`crossOrders`), TVDB season types
+    (`tvdbOrderList`, `tvdbSettleOrder`), TMDB episode groups (`tmdbGroupList`, `tmdbCountedAbsolute`), the lookups'
+    `orderedTMDB` / `orderedTVDB`, and the remembered choices (`orderPrefs`, `setShowOrder`, `orderViewFor`). File
+    names with only an episode number are read in `tmdb.go` (`episodeOnly`, `tmdbGuess.Abs`).
   - `scan.go` – the library scan.
   - `plexnames.go`, `renamer.go`, `episodes.go` – Plex-style names, the Plex names tab (renaming, undo, the rename log),
     and double / split episodes (renumbering a season; the target size of a double).

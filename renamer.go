@@ -43,8 +43,10 @@ type renRow struct {
 	Season    int      `json:"season,omitempty"` // an episode: its season and its own number (from its name)
 	FileEp    int      `json:"fileEp,omitempty"`
 	FileEp2   int      `json:"fileEp2,omitempty"`
-	Mapped    string   `json:"mapped,omitempty"` // what it is on TMDB, when that is not its own number
-	EpMode    string   `json:"epMode,omitempty"` // double | split: marked here
+	Mapped    string   `json:"mapped,omitempty"`     // what it is on TMDB, when that is not its own number
+	EpMode    string   `json:"epMode,omitempty"`     // double | split: marked here
+	Other     bool     `json:"otherOrder,omitempty"` // its show is read or named in another order than the aired one (no double / split marks)
+	Abs       bool     `json:"abs,omitempty"`        // only an episode number in its name: read in absolute order
 
 	plexName string // from TMDB, with plexDetailsMark
 	tvID     int    // the show's TMDB number, when known
@@ -90,9 +92,9 @@ func (g *guiServer) renShifts() map[string][]epShift {
 func (r *renRow) setEpisodeInfo() {
 	gs := guessSearch(r.Path, "")
 	r.Kind = gs.Kind
-	r.Season, r.FileEp, r.FileEp2 = 0, 0, 0
+	r.Season, r.FileEp, r.FileEp2, r.Abs = 0, 0, 0, false
 	if gs.Kind == "tv" {
-		r.Season, r.FileEp, r.FileEp2 = gs.Season, gs.Episode, gs.Episode2
+		r.Season, r.FileEp, r.FileEp2, r.Abs = gs.Season, gs.Episode, gs.Episode2, gs.Abs
 	}
 }
 
@@ -322,7 +324,8 @@ func (g *guiServer) renComputeLocked() {
 		r.State, r.Why = "", ""
 		// what an episode is on TMDB, when the season has a double (or split) episode marked
 		r.Mapped, r.EpMode = "", ""
-		if k := r.shiftKey(); k != "" && r.FileEp > 0 && !g.ren.fixed[strings.ToLower(r.Path)] {
+		r.Other = r.Kind == "tv" && g.customOrder(r.Path)
+		if k := r.shiftKey(); k != "" && r.FileEp > 0 && !r.Other && !g.ren.fixed[strings.ToLower(r.Path)] {
 			sh := g.ren.shifts[k]
 			for _, x := range sh {
 				if x.At == r.FileEp && r.FileEp2 == 0 {
@@ -430,8 +433,21 @@ func (g *guiServer) renList() map[string]any {
 	if !busy {
 		go g.renSpot() // look for double episodes (once per season and set of files)
 	}
+	var orders []orderView // each show on the list: its episode orders
+	shown := map[string]bool{}
+	for _, r := range rows {
+		k := seriesKey(r.Path)
+		if k == "" || shown[k] {
+			continue
+		}
+		shown[k] = true
+		v := g.orderViewFor(k, agents[k])
+		v.Show = g.seriesTitle(r.Path)
+		orders = append(orders, v)
+	}
+	sort.SliceStable(orders, func(a, b int) bool { return strings.ToLower(orders[a].Show) < strings.ToLower(orders[b].Show) })
 	undo := g.renUndoList()
-	return map[string]any{"ok": true, "rows": rows, "undo": len(undo), "hasKey": g.tmdbKey() != "", "doubles": sug,
+	return map[string]any{"ok": true, "orders": orders, "rows": rows, "undo": len(undo), "hasKey": g.tmdbKey() != "", "doubles": sug,
 		"numbering": nsug, "byTVmaze": byTVmaze, "tvmazeOn": tvmOn, "tvdbOn": tvdbOn, "tvmaze": statuses}
 }
 
@@ -453,6 +469,10 @@ func (g *guiServer) renMark(id int, kind string) map[string]any {
 	if row == nil || row.shiftKey() == "" || row.FileEp == 0 {
 		g.ren.mu.Unlock()
 		return failResult("Only an episode with a season and episode number in its name (S05E09) can be marked.")
+	}
+	if kind != "" && g.customOrder(row.Path) {
+		g.ren.mu.Unlock()
+		return failResult("Double and split episodes can only be marked for a show in aired order. This show's episode order is set to another one.")
 	}
 	if row.FileEp2 > 0 {
 		g.ren.mu.Unlock()
@@ -779,6 +799,9 @@ func (g *guiServer) renSpot() {
 	g.ren.mu.Unlock()
 	agents := g.tvAgents()
 	for _, s := range todo {
+		if g.customOrder(s.input) {
+			continue // read or named in another order than the aired one: nothing to compare the files' numbers with
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		if gs := guessSearch(s.input, ""); agents[tmdbPickKey(gs)] == "tvdb" {
 			// the show is looked up on TVDB: its season there is what the files are measured against
@@ -989,8 +1012,7 @@ func (g *guiServer) renLookupAgain(ids []int, extra map[string]tmdbPick, again b
 			for k, v := range extra {
 				picks[k] = v
 			}
-			lk := &tmdbLookup{key: key, coverDir: dir, picks: picks, found: map[string]*tmdbFound{}, shifts: g.renShifts(), numbering: g.tvNumbering(), tvmaze: g.tvmazeOn(), tvdb: g.tvdbAuth(),
-				agents: g.tvAgents(), tvdbPicks: g.tvdbPicks()}
+			lk := g.newLookup(key, dir, picks)
 			for _, r := range mine {
 				g.ren.mu.Lock()
 				path := r.Path

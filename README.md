@@ -131,6 +131,8 @@ quality.
 - **Whole queues at once.** Look up every file in the queue in one go. When a name could mean several shows, a small
   **"Which one?"** window asks you once per show, and your answer fills in every episode.
 - **Remembers your choices,** so next season's episodes match by themselves.
+- **Episode order per show.** Files numbered in absolute order (anime, S01E153 or "Show - 153") or DVD order are
+  found by that order, and named in the order your Plex uses. See [Metadata](#metadata).
 - **Plex-style names (optional).** Matched files can be named the way Plex expects, such as
   "The Office (2005).S01E02.Diversity Day.1080p.HEVC.mkv" or "Heat (1995).2160p.HEVC.DV.HDR10.{tmdb-949}.mkv", with the new
   file's resolution and HDR kind. You see every proposed name before anything changes.
@@ -588,8 +590,8 @@ subtitles and container from the target to get a video bitrate, then:
   them, and they are kept in Windows' Credential Manager like the TMDB key). With the key set, every episode in the
   queue has a **Look up on TMDB | TVDB** switch.
   - Press **TVDB** and that show is looked up on TVDB from then on: its name, year and poster, and each episode's
-    title, number, date and description (and the NFO) all come from TVDB. Episode numbers are TVDB's aired order, the
-    one Plex uses when a show is set to TVDB's ordering.
+    title, number, date and description (and the NFO) all come from TVDB. Episode numbers are TVDB's aired order
+    unless you choose another (see **Episode order** below).
   - The switch applies to the whole show: every waiting episode of it is looked up again straight away, and the
     choice is remembered for later files. **TMDB** switches it back. Files whose title you typed yourself are left
     alone.
@@ -600,6 +602,32 @@ subtitles and container from the target to get a video bitrate, then:
     numbering; double and split episodes can still be marked there.
   - Films always use TMDB. Without a key the switch is not shown, and TVDB is never asked.
   - Metadata provided by [TheTVDB](https://thetvdb.com).
+- **Episode order, per show.** A show's episodes can be numbered in more than one way. The *aired* order is the
+  usual one: seasons and episodes as first shown. The *absolute* order numbers a show straight through with no
+  seasons, common for anime (S01E153, or "Show - 153"). The *DVD* order follows the discs. Until version 1.51 a file's
+  season and episode were always taken as the aired order, so files numbered another way got the wrong episode or none.
+  - Every episode in the queue has two lists beside the TMDB | TVDB switch: **Files use** (the order your files are
+    numbered in now) and **Name as** (the order the new names should use). Both start as Aired.
+  - Keep the Light finds the episode by the first order, then gives it the second order's season and number. The
+    title, date, description, Plex-style name and NFO all follow the second. Example: a file named S01E153 with
+    **Files use: Absolute** and **Name as: Aired** becomes S08E02, with that episode's title.
+  - Set **Name as** to the order Plex uses for the show (in Plex: the show's **Advanced** settings, **Episode
+    ordering**). If the two differ, Plex shows the wrong episodes.
+  - The choice is for the whole show and is remembered. Changing it looks every waiting episode of the show up
+    again. The same two lists are in the **Which one?** window and at the top of the Plex names tab; it is one choice,
+    whichever place you change it in.
+  - The lists hold the orders the show has. On TVDB: DVD, Absolute, and its alternate orders. On TMDB: the show's
+    "episode groups", by name (a show can have several DVD orders). **Absolute** is always there: when a show has no
+    absolute order of its own it says "(counted)", and the aired episodes are counted straight through, specials
+    left out.
+  - ⚙ Settings → **Episode order** sets the two for shows you have not set yourself (Aired, DVD or Absolute). When a
+    show has no such order, the aired order is used and the file's row says so.
+  - A file with only an episode number in its name ("Show - 153", "Show E153", "Show Episode 153") is always read in
+    absolute order. "Show S2 - 05" is read as season 2, episode 5.
+  - When an episode is not in the order chosen, the row says which one is missing; nothing is guessed. A file that
+    holds two episodes (S02E02-E03) must be two neighbouring episodes in the new order too.
+  - Double and split episode marks, and the per-season TVDB / TVmaze numbering below, are for shows in aired order
+    only. The search in a file's **Edit** window always uses aired season and episode numbers.
 - **Plex-style names** (optional: **Plex-style names after a TMDB match**, under Files): a file matched on TMDB can
   be named the way Plex expects, with the new file's resolution, `HEVC` and its kind of HDR:
   - films: `Heat (1995).2160p.HEVC.DV.HDR10.{tmdb-949}.mkv`
