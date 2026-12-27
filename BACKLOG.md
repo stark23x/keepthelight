@@ -6,7 +6,22 @@ next build". Shipped features move to "Done" with their version number. Nothing 
 
 ## Requested for the next build
 
-Nothing at the moment.
+- **Choose the episode order of a show: Aired, DVD, Absolute and others** (owner, 27 December 2026). Today a file's SxxExx
+  is always taken as aired order (`tvdbOrders`: "official", then "default"; TMDB: its own seasons).
+  - Two choices per show (owner's choice): **the order the files use now**, and **the order the new files should use**.
+    Both start as Aired, so nothing changes for shows left alone. Match the episode itself between the two orders; the
+    title, date, description, file name and NFO all follow the second choice.
+  - Where (owner's choice, "C"): beside the TMDB | TVDB switch, on each queued episode and in the "Which one?" window,
+    remembered per show, **plus a default in ⚙ Settings**. Visible on the row, not only when sources disagree.
+  - Only list the orders the chosen source has for that show. TVDB: season types (official, dvd, absolute, alternate and
+    others). TMDB: episode groups (original air date, absolute, DVD, digital, story arc, production, TV); a show can have
+    several of one kind, so show their names.
+  - When the default order does not exist for a show, use aired and say so on the row. An episode missing from the chosen
+    order needs a clear note, never a guess.
+  - Files in absolute order often have no season ("Show - 153"), or a number over 999; `reEpisode` reads neither. Only read
+    them when the show's order is Absolute, so that years and "1080" are not taken for episodes.
+  - Must work with: the Plex names tab, double episodes, "Same tracks for this show", and numberings already chosen per
+    season (`tvNumbering`, which only make sense for aired order).
 
 ## Ideas raised, not yet requested
 
