@@ -11,8 +11,10 @@ next build". Shipped features move to "Done" with their version number. Nothing 
   - Two choices per show (owner's choice): **the order the files use now**, and **the order the new files should use**.
     Both start as Aired, so nothing changes for shows left alone. Match the episode itself between the two orders; the
     title, date, description, file name and NFO all follow the second choice.
-  - Where (owner's choice, "C"): beside the TMDB | TVDB switch, on each queued episode and in the "Which one?" window,
-    remembered per show, **plus a default in ⚙ Settings**. Visible on the row, not only when sources disagree.
+  - Where (owner's choice): **all three places.** Beside the TMDB | TVDB switch, on each queued episode and in the "Which
+    one?" window; on the **Plex names tab**, for each show; and a default in **⚙ Settings**. Remembered per show, and the
+    same choice everywhere: changing it in one place changes it in the others. Visible on the row, not only when sources
+    disagree.
   - Only list the orders the chosen source has for that show. TVDB: season types (official, dvd, absolute, alternate and
     others). TMDB: episode groups (original air date, absolute, DVD, digital, story arc, production, TV); a show can have
     several of one kind, so show their names.
